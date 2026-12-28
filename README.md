@@ -92,7 +92,7 @@ Start from [dashboard-template](https://github.com/sparkison/dashboard-template)
    | Field | |
    |---|---|
    | `private` | Whether the app knows `PRIVATE`, which locks viewing as well as editing |
-   | `settings` | Its other environment variables, shown as fields. `type` is `text`, `password`, `number` or `boolean`. |
+   | `settings` | Its other environment variables, shown as fields. One left empty isn't set at all. `type` is `text`, `password`, `number` or `boolean`. |
    | `command` | How to start it, if that isn't uvicorn with `app.main:app`. `{port}` is filled in. |
    | `health` | Address that answers when it's up. Default `/api/health`. |
    | `backup_exclude` | Names in its data folder too big to copy before each update |

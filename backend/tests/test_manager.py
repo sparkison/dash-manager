@@ -51,8 +51,10 @@ async def healthy(manager):
 def test_install_configure_and_uninstall(data, make_bundle, monkeypatch):
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
 
+    settings = [{"key": k, "label": k, "type": "number", "default": "5"} for k in ("GIVEN", "CLEARED")]
+
     async def scenario(manager):
-        assert await install(manager, make_bundle()) is None
+        assert await install(manager, make_bundle(settings=settings)) is None
         env = await ask(manager)
         assert env["ADMIN_PASSWORD"] == "" and env["PRIVATE"] == "false"  # not dash-manager's own password
         assert "GITHUB_TOKEN" not in env
@@ -60,10 +62,11 @@ def test_install_configure_and_uninstall(data, make_bundle, monkeypatch):
 
         port = manager.db.app("tiny")["port"]
         await manager.configure("tiny", {"port": port, "password_mode": "own", "password": "pw", "private": True,
-                                         "options": {}})
+                                         "options": {"CLEARED": ""}})
         await healthy(manager)
         env = await ask(manager)
         assert (env["ADMIN_PASSWORD"], env["PRIVATE"]) == ("pw", "true")
+        assert env["GIVEN"] == "5" and "CLEARED" not in env  # an empty number would crash an app that reads it
         with pytest.raises(ManagerError, match="own"):
             await manager.configure("tiny", {"port": 7401})
 

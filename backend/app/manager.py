@@ -112,7 +112,8 @@ class Manager:
         data.mkdir(parents=True, exist_ok=True)
         password = self.password(app)
         env = {k: os.environ[k] for k in PASSED_ON if k in os.environ}
-        env |= {s["key"]: app["options"].get(s["key"], s["default"]) for s in manifest["settings"]}
+        options = {s["key"]: app["options"].get(s["key"], s["default"]) for s in manifest["settings"]}
+        env |= {key: value for key, value in options.items() if value}  # left out, so the app uses its own default
         env |= {
             "PATH": f"{folder / '.venv/bin'}:{env.get('PATH', os.defpath)}",
             "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1",
