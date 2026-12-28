@@ -1,3 +1,6 @@
+import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, type Modifier, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { useQueryClient } from "@tanstack/react-query"
 import { CircleAlert, FileUp, Loader2, RefreshCw } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
@@ -11,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useChange, useManager } from "@/hooks/use-data"
-import { api, type Job } from "@/lib/api"
+import { api, type Job, type Manager } from "@/lib/api"
 
 export function ManageView() {
   const { data, error } = useManager()
@@ -40,9 +43,7 @@ export function ManageView() {
             </Button>
           )}
         </div>
-        {data.apps.map((app) => (
-          <AppCard key={app.id} app={app} busy={busy} manager={data} />
-        ))}
+        <AppList manager={data} busy={busy} />
         {!data.apps.length && <p className="text-muted-foreground">Nothing is installed yet. Add the first app below.</p>}
       </section>
       <div className="grid items-start gap-6 md:grid-cols-2">
@@ -56,6 +57,40 @@ export function ManageView() {
     </div>
   )
 }
+
+/** Drag one by its handle, or move it with the keyboard: Space, the arrows, Space. */
+function AppList({ manager, busy }: { manager: Manager; busy: boolean }) {
+  const qc = useQueryClient()
+  const save = useChange(api.setOrder)
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const ids = manager.apps.map((a) => a.id)
+
+  const drop = async ({ active, over }: DragEndEvent) => {
+    const [from, to] = [ids.indexOf(String(active.id)), ids.indexOf(String(over?.id))]
+    if (from < 0 || to < 0 || from === to) return
+    const next = arrayMove(ids, from, to)
+    // shown right away; a refresh that's already on its way would still have the old order
+    const place = (a: { id: string }) => next.indexOf(a.id)
+    qc.setQueryData<Manager>(["manager"], (m) => m && { ...m, apps: m.apps.toSorted((a, b) => place(a) - place(b)) })
+    await qc.cancelQueries({ queryKey: ["manager"] }, { revert: false })
+    save.mutate(next)
+  }
+
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} onDragEnd={drop}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {manager.apps.map((app) => (
+          <AppCard key={app.id} app={app} busy={busy} manager={manager} />
+        ))}
+      </SortableContext>
+    </DndContext>
+  )
+}
+
+const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 })
 
 function JobStatus({ job }: { job: Job }) {
   const [hidden, setHidden] = useState(false)

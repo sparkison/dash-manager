@@ -62,7 +62,10 @@ class Database:
 
     # --- apps ----------------------------------------------------------------------
     def apps(self) -> list[dict]:
-        return [self._app(r) for r in self.query("SELECT * FROM apps ORDER BY rowid")]
+        """In the order chosen on the admin page, then the newer ones."""
+        place = {app_id: i for i, app_id in enumerate(self.get_setting("order", []))}
+        apps = [self._app(r) for r in self.query("SELECT * FROM apps ORDER BY rowid")]
+        return sorted(apps, key=lambda a: place.get(a["id"], len(place)))
 
     def app(self, app_id: str) -> dict | None:
         rows = self.query("SELECT * FROM apps WHERE id = ?", (app_id,))

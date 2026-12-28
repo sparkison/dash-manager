@@ -92,6 +92,31 @@ def test_who_sees_a_summary(app):
     assert [sees(away=False), sees(away=True)] == [False, False]
 
 
+def test_order(admin, app):
+    public = TestClient(main.public)
+    admin.post("/api/session", json={"password": "letmein"})
+
+    def add(app_id, port):
+        main.db.add_app({**{k: v for k, v in main.db.app(app).items() if k != "id"}, "id": app_id, "port": port})
+
+    def shown():
+        ids = [a["id"] for a in public.get("/api/dashboards").json()]
+        assert ids == [a["id"] for a in admin.get("/api/manager").json()["apps"]]
+        return ids
+    add("b", 7301)
+    add("c", 7302)
+    try:
+        assert shown() == ["tiny", "b", "c"]
+        assert admin.put("/api/order", json={"ids": ["c", "gone", "tiny", "c", "b"]}).status_code == 200
+        assert shown() == ["c", "tiny", "b"]
+        add("a", 7303)  # a new one goes last
+        assert shown() == ["c", "tiny", "b", "a"]
+    finally:
+        for app_id in "abc":
+            main.db.remove_app(app_id)
+        main.db.set_setting("order", [])
+
+
 def test_weather(admin, monkeypatch):
     public = TestClient(main.public)
     admin.post("/api/session", json={"password": "letmein"})

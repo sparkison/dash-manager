@@ -305,6 +305,17 @@ def app_log(app_id: str):
     return {"lines": list(manager.runner(app_id).output)}
 
 
+class OrderIn(BaseModel):
+    ids: Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=500)]
+
+
+@admin.put("/api/order", dependencies=ADMIN)
+def set_order(body: OrderIn):
+    installed = {a["id"] for a in db.apps()}
+    db.set_setting("order", [i for i in dict.fromkeys(body.ids) if i in installed])
+    return {"ok": True}
+
+
 class SettingsIn(BaseModel):
     lan_host: Annotated[str, StringConstraints(strip_whitespace=True, max_length=253,
                                                pattern=r"^([A-Za-z0-9.-]+|[0-9A-Fa-f:]+)?$")]

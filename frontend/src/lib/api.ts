@@ -118,6 +118,7 @@ export const api = {
   control: ({ id, action }: { id: string; action: "start" | "stop" | "restart" }) => request(`apps/${id}/${action}`, "POST"),
   configure: ({ id, config }: { id: string; config: AppConfig }) => request(`apps/${id}`, "PUT", config),
   uninstall: (id: string) => request(`apps/${id}`, "DELETE"),
+  setOrder: (ids: string[]) => request("order", "PUT", { ids }),
   log: (id: string) => request<{ lines: string[] }>(`apps/${id}/log`),
   checkUpdates: () => request<{ problems: string[] }>("updates/check", "POST"),
   saveSettings: (s: { lan_host: string; shared_password: string | null }) => request("settings", "PUT", s),

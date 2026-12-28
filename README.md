@@ -5,6 +5,7 @@ Runs several self-hosted dashboards in one Docker container. It installs them fr
 - **Install:** paste a GitHub link. The app's latest release is downloaded, checked and started.
 - **Update:** new releases show up as a button. The app's data is backed up first. If the new version doesn't start, the old one and its data are put back.
 - **Configure:** port, password (none, shared or its own) and each app's own settings.
+- **Arrange:** drag the apps on the admin page into the order you want them on the dashboards page.
 - **At a glance:** a few numbers from each app, what needs attention, what happened lately, and the weather. An app that's down shows its last numbers and when they're from.
 - **Keep running:** an app that stops by itself is restarted. Each has its log on the admin page.
 
