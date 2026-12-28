@@ -1,6 +1,8 @@
 export type Session = {
   admin: boolean
   authenticated: boolean
+  /** What it's called on both pages */
+  title?: string
   /** From the public page: where the admin one is. Null away from home. */
   admin_url?: string | null
   /** From the admin page: where the public one is */
@@ -70,6 +72,8 @@ export type Job = { id: string; app: string | null; title: string; step: string;
 export type Manager = {
   apps: ManagedApp[]
   job: Job | null
+  /** Empty for the usual one */
+  title?: string
   lan_host: string
   place: Place | null
   has_shared_password: boolean
@@ -121,5 +125,5 @@ export const api = {
   setOrder: (ids: string[]) => request("order", "PUT", { ids }),
   log: (id: string) => request<{ lines: string[] }>(`apps/${id}/log`),
   checkUpdates: () => request<{ problems: string[] }>("updates/check", "POST"),
-  saveSettings: (s: { lan_host: string; shared_password: string | null }) => request("settings", "PUT", s),
+  saveSettings: (s: { title: string; lan_host: string; shared_password: string | null }) => request("settings", "PUT", s),
 }

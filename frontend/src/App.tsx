@@ -28,17 +28,19 @@ export default function App() {
     },
   })
   const publicUrl = session?.admin ? (devUrl(7410) ?? session.public_url) : undefined
-  const title = session?.admin ? "Dashboards admin" : "Dashboards"
+  // nothing until it's known, instead of the usual name for a moment
+  const name = session || error ? session?.title || "Dashboards" : ""
+  const title = session?.admin ? `${name} admin` : name
   useEffect(() => {
-    document.title = title
+    if (title) document.title = title
   }, [title])
 
   return (
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-14 max-w-screen-xl items-center gap-2 px-4">
-          <div className="flex flex-1 items-center gap-2 font-semibold">
-            <img src="/favicon.svg" alt="" className="size-7" /> Dashboards
+          <div className="flex min-w-0 flex-1 items-center gap-2 font-semibold">
+            <img src="/favicon.svg" alt="" className="size-7" /> <span className="truncate">{name}</span>
             {session?.admin && <Badge variant="secondary">Admin</Badge>}
           </div>
           {publicUrl && (

@@ -92,6 +92,23 @@ def test_who_sees_a_summary(app):
     assert [sees(away=False), sees(away=True)] == [False, False]
 
 
+def test_title(admin):
+    public = TestClient(main.public)
+    admin.post("/api/session", json={"password": "letmein"})
+
+    def titles():
+        away = public.get("/api/session", headers={"Cf-Ray": "x"}).json()["title"]
+        return {public.get("/api/session").json()["title"], admin.get("/api/session").json()["title"], away}
+
+    def save(**settings):
+        return admin.put("/api/settings", json={"lan_host": "192.168.1.50", **settings}).status_code
+    assert titles() == {"Dashboards"}
+    assert save(title="  Our House ") == 200 and titles() == {"Our House"}
+    assert save() == 200 and titles() == {"Our House"}
+    assert save(title="x" * 41) == 422 and save(title="a\nb") == 422
+    assert save(title="") == 200 and titles() == {"Dashboards"}
+
+
 def test_order(admin, app):
     public = TestClient(main.public)
     admin.post("/api/session", json={"password": "letmein"})

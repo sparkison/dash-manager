@@ -55,6 +55,10 @@ def through_tunnel(request: Request) -> bool:
     return "cf-ray" in request.headers or "cf-connecting-ip" in request.headers
 
 
+def title() -> str:
+    return db.get_setting("title") or "Dashboards"
+
+
 def home_url(request: Request, port: int) -> str:
     host = db.get_setting("lan_host") or request.url.hostname
     return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
@@ -110,7 +114,7 @@ for server in (public, admin):
 @public.get("/api/session")
 def public_session(request: Request):
     """With the admin page's address, but only for someone at home."""
-    return {"admin": False, "authenticated": False,
+    return {"admin": False, "authenticated": False, "title": title(),
             "admin_url": None if through_tunnel(request) else home_url(request, config.ADMIN_PORT)}
 
 
@@ -152,7 +156,8 @@ one_guess = asyncio.Lock()
 
 
 def admin_state(request: Request, authenticated: bool) -> dict:
-    return {"admin": True, "authenticated": authenticated, "public_url": home_url(request, config.PORT)}
+    return {"admin": True, "authenticated": authenticated, "title": title(),
+            "public_url": home_url(request, config.PORT)}
 
 
 @admin.get("/api/session")
@@ -204,6 +209,7 @@ def overview():
     return {
         "apps": [app_details(a) for a in db.apps()],
         "job": manager.job,
+        "title": db.get_setting("title") or "",
         "lan_host": db.get_setting("lan_host") or "",
         "place": db.get_setting("place"),
         "has_shared_password": bool(db.get_setting("shared_password")),
@@ -317,6 +323,9 @@ def set_order(body: OrderIn):
 
 
 class SettingsIn(BaseModel):
+    # None keeps the one it has, and an empty one goes back to the usual
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40,
+                                            pattern=r"^[^\x00-\x1f]*$")] | None = None
     lan_host: Annotated[str, StringConstraints(strip_whitespace=True, max_length=253,
                                                pattern=r"^([A-Za-z0-9.-]+|[0-9A-Fa-f:]+)?$")]
     shared_password: Password | None = None
@@ -328,6 +337,8 @@ async def save_settings(body: SettingsIn):
     if body.shared_password == "" and any(a["password_mode"] == "shared" for a in db.apps()):  # noqa: S105
         raise ManagerError("Apps are using the shared password, so it can’t be empty")
     db.set_setting("lan_host", body.lan_host)
+    if body.title is not None:
+        db.set_setting("title", body.title)
     if body.shared_password is not None and body.shared_password != db.get_setting("shared_password", ""):
         db.set_setting("shared_password", body.shared_password)
         await manager.restart_shared()

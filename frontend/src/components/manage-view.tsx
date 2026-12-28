@@ -52,7 +52,7 @@ export function ManageView() {
           <PlaceCard place={data.place} />
         </div>
         {/* keyed, so the fields follow what was saved */}
-        <SettingsCard key={`${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
+        <SettingsCard key={`${data.title} ${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
       </div>
     </div>
   )
