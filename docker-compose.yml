@@ -1,0 +1,18 @@
+services:
+  dash-manager:
+    build: .
+    # image: ghcr.io/sparkison/dash-manager:latest   # once GitHub Actions has published it
+    container_name: dash-manager
+    # Host networking, so new apps can open their ports without changing this file, and so
+    # bambu-dashboard can hear printers announce themselves. It needs a Linux server.
+    network_mode: host
+    environment:
+      TZ: ${TZ:-America/Denver}                # the apps use it too
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      # PORT: "7400"                           # the page with the dashboards; the only port for a tunnel
+      # ADMIN_PORT: "7401"                     # installing, updating and settings; home network only
+      # ALLOWED_OWNERS: "sparkison"            # GitHub accounts apps may come from, separated by commas
+    volumes:
+      - ./data:/data                           # every app, its data and its backups
+    stop_grace_period: 30s
+    restart: unless-stopped

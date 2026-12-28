@@ -1,0 +1,330 @@
+"""Two web servers in one process. The public one shows the dashboards and can't change anything. The admin one, on
+its own port, installs and configures apps. A tunnel should only ever point at the first."""
+import asyncio
+import contextlib
+import logging
+import signal
+import tempfile
+from pathlib import Path
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+import uvicorn
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, StringConstraints
+
+from . import bundles, config, releases
+from .auth import COOKIE, MAX_AGE, Auth
+from .db import Database
+from .manager import Busy, Manager, ManagerError, clean_options
+
+logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("dash-manager")
+
+if not config.ADMIN_PASSWORD:
+    raise SystemExit("Set ADMIN_PASSWORD. Installing an app runs its code, so that can’t be open to everyone.")
+if config.PORT == config.ADMIN_PORT:
+    raise SystemExit("PORT and ADMIN_PORT have to differ, so a tunnel can point at only the first.")
+
+db = Database(config.DATA_DIR / "manager.db")
+auth = Auth(db)
+manager = Manager(db, config.DATA_DIR)
+
+public = FastAPI(title="Dashboards", docs_url=None, redoc_url=None, openapi_url=None)
+admin = FastAPI(title="dash-manager", docs_url=None, redoc_url=None, openapi_url=None)
+ADMIN = [Depends(auth.require)]
+
+
+# --- both ------------------------------------------------------------------------------
+def found(app_id: str) -> dict:
+    app = db.app(app_id)
+    if not app:
+        raise HTTPException(404, "That app isn’t installed")
+    return app
+
+
+def dashboards(request: Request) -> list[dict]:
+    """What anyone may see: names, whether they're up, and their address at home."""
+    host = db.get_setting("lan_host") or request.url.hostname
+    host = f"[{host}]" if ":" in host else host
+    return [
+        {"id": a["id"], "name": a["manifest"]["name"], "description": a["manifest"]["description"],
+         "version": a["version"], "online": manager.runner(a["id"]).healthy, "url": f"http://{host}:{a['port']}"}
+        for a in db.apps() if a["enabled"]
+    ]
+
+
+def icon(app_id: str) -> FileResponse:
+    app = found(app_id)
+    # an SVG can hold scripts, which this keeps from running if it's opened by itself
+    return FileResponse(manager.code(app) / app["manifest"]["icon"], headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=3600",
+    })
+
+
+def health() -> dict:
+    return {"ok": True}
+
+
+for server in (public, admin):
+    server.get("/api/dashboards")(dashboards)
+    server.get("/api/dashboards/{app_id}/icon")(icon)
+    server.get("/api/health")(health)
+
+
+@public.get("/api/session")
+def public_session():
+    return {"admin": False, "authenticated": False}
+
+
+# --- admin: who's asking ---------------------------------------------------------------
+@admin.middleware("http")
+async def home_only(request: Request, call_next):
+    """The admin port isn't for the internet, and other websites can't use a logged-in browser to reach it."""
+    if "cf-ray" in request.headers or "cf-connecting-ip" in request.headers:
+        return JSONResponse({"detail": "The admin port can’t be used through a tunnel."}, 403)
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "That request came from another website."}, 403)
+    return await call_next(request)
+
+
+@admin.exception_handler(ManagerError)
+async def manager_error(request: Request, error: ManagerError):
+    return JSONResponse({"detail": str(error)}, 409 if isinstance(error, Busy) else 422)
+
+
+@admin.exception_handler(releases.ReleaseError)
+async def release_error(request: Request, error: releases.ReleaseError):
+    return JSONResponse({"detail": str(error)}, 422)
+
+
+class PasswordIn(BaseModel):
+    password: str
+
+
+one_guess = asyncio.Lock()
+
+
+@admin.get("/api/session")
+def admin_session(request: Request):
+    return {"admin": True, "authenticated": auth.authenticated(request)}
+
+
+@admin.post("/api/session")
+async def log_in(body: PasswordIn, request: Request, response: Response):
+    async with one_guess:  # one at a time, so guessing many at once is no faster
+        if not auth.check_password(body.password):
+            await asyncio.sleep(1)
+            raise HTTPException(401, "Wrong password")
+    response.set_cookie(COOKIE, auth.make_token(), max_age=MAX_AGE, httponly=True, samesite="strict")
+    host = request.url.hostname
+    if not db.get_setting("lan_host") and host not in (None, "localhost", "127.0.0.1", "::1"):
+        db.set_setting("lan_host", host)  # this port is only used at home, so that's the server's address there
+    return {"admin": True, "authenticated": True}
+
+
+@admin.delete("/api/session")
+def log_out(response: Response):
+    response.delete_cookie(COOKIE)
+    return {"admin": True, "authenticated": False}
+
+
+# --- admin: apps -----------------------------------------------------------------------
+def app_details(app: dict) -> dict:
+    runner, manifest = manager.runner(app["id"]), app["manifest"]
+    latest = app["latest"]
+    return {
+        "id": app["id"], "name": manifest["name"], "description": manifest["description"], "repo": app["repo"],
+        "version": app["version"], "port": app["port"], "enabled": app["enabled"],
+        "state": runner.state, "error": runner.error, "started_at": runner.started_at,
+        "update": latest if latest and latest["version"] != app["version"] else None,
+        "password_mode": app["password_mode"], "has_password": bool(app["password"]),
+        "private": app["private"], "can_be_private": manifest["private"],
+        "settings": [
+            # secrets don't go back to the browser, only whether there is one
+            {**s, "value": "" if s["type"] == "password" else app["options"].get(s["key"], s["default"]),
+             "is_set": bool(app["options"].get(s["key"]))}
+            for s in manifest["settings"]
+        ],
+    }
+
+
+@admin.get("/api/manager", dependencies=ADMIN)
+def overview():
+    return {
+        "apps": [app_details(a) for a in db.apps()],
+        "job": manager.job,
+        "lan_host": db.get_setting("lan_host") or "",
+        "has_shared_password": bool(db.get_setting("shared_password")),
+        "checked_at": db.get_setting("checked_at"),
+        "public_port": config.PORT,
+        "owners": sorted(config.ALLOWED_OWNERS),
+    }
+
+
+class RepoIn(BaseModel):
+    repo: Annotated[str, Field(max_length=300)]
+
+
+@admin.post("/api/apps", dependencies=ADMIN, status_code=202)
+async def install(body: RepoIn):
+    manager.install_from_github(releases.parse_repo(body.repo))
+    return {"ok": True}
+
+
+@admin.post("/api/apps/file", dependencies=ADMIN, status_code=202)
+async def install_file(request: Request):
+    """A bundle made on your own computer, for trying an app before releasing it."""
+    with tempfile.NamedTemporaryFile(dir=config.DATA_DIR, prefix=".upload-", delete=False) as f:
+        path, size = Path(f.name), 0
+        try:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > bundles.MAX_BUNDLE:
+                    raise HTTPException(413, "That file is over 200 MB")
+                f.write(chunk)
+            f.flush()
+            manager.install_file(path)
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+    return {"ok": True}
+
+
+@admin.post("/api/updates/check", dependencies=ADMIN)
+async def check_updates():
+    return {"problems": await manager.check_updates()}
+
+
+@admin.post("/api/apps/{app_id}/update", dependencies=ADMIN, status_code=202)
+async def update(app_id: str):
+    found(app_id)
+    manager.update(app_id)
+    return {"ok": True}
+
+
+@admin.post("/api/apps/{app_id}/{action}", dependencies=ADMIN)
+async def control(app_id: str, action: Literal["start", "stop", "restart"]):
+    found(app_id)
+    if action == "restart":
+        await manager.restart(app_id)
+    else:
+        await manager.set_enabled(app_id, action == "start")
+    return {"ok": True}
+
+
+Password = Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00\r\n]*$")]
+
+
+class ConfigIn(BaseModel):
+    port: Annotated[int, Field(ge=1024, le=65535)]
+    password_mode: Literal["none", "shared", "own"]
+    password: Password | None = None  # None keeps the one it has
+    private: bool = False
+    options: dict[str, Annotated[str, Field(max_length=2000)] | None] = {}
+
+
+@admin.put("/api/apps/{app_id}", dependencies=ADMIN)
+async def configure(app_id: str, body: ConfigIn):
+    app = found(app_id)
+    fields = body.model_dump(exclude={"password"})
+    fields["options"] = clean_options(app["manifest"], body.options, app["options"])
+    if body.password is not None:
+        fields["password"] = body.password
+    password = manager.password({**app, **fields})
+    if body.password_mode != "none" and not password:  # noqa: S105
+        raise ManagerError("Set a shared password in Settings first" if body.password_mode == "shared"  # noqa: S105
+                           else "Enter a password for this app")
+    if body.private and not password:
+        raise ManagerError("Asking for a password before showing anything needs a password")
+    await manager.configure(app_id, fields)
+    return {"ok": True}
+
+
+@admin.delete("/api/apps/{app_id}", dependencies=ADMIN)
+async def uninstall(app_id: str):
+    found(app_id)
+    await manager.uninstall(app_id)
+    return {"ok": True}
+
+
+@admin.get("/api/apps/{app_id}/log", dependencies=ADMIN)
+def app_log(app_id: str):
+    found(app_id)
+    return {"lines": list(manager.runner(app_id).output)}
+
+
+class SettingsIn(BaseModel):
+    lan_host: Annotated[str, StringConstraints(strip_whitespace=True, max_length=253,
+                                               pattern=r"^([A-Za-z0-9.-]+|[0-9A-Fa-f:]+)?$")]
+    shared_password: Password | None = None
+
+
+@admin.put("/api/settings", dependencies=ADMIN)
+async def save_settings(body: SettingsIn):
+    manager.check_idle()
+    if body.shared_password == "" and any(a["password_mode"] == "shared" for a in db.apps()):  # noqa: S105
+        raise ManagerError("Apps are using the shared password, so it can’t be empty")
+    db.set_setting("lan_host", body.lan_host)
+    if body.shared_password is not None and body.shared_password != db.get_setting("shared_password", ""):
+        db.set_setting("shared_password", body.shared_password)
+        await manager.restart_shared()
+    return {"ok": True}
+
+
+# --- frontend --------------------------------------------------------------------------
+async def spa(path: str):
+    if path.startswith("api/"):
+        raise HTTPException(404)
+    root = config.STATIC_DIR.resolve()
+    file = (root / path).resolve()
+    if path and file.is_file() and root in file.parents:
+        return FileResponse(file)
+    return FileResponse(config.STATIC_DIR / "index.html")
+
+
+if config.STATIC_DIR.is_dir():
+    for server in (public, admin):
+        server.mount("/assets", StaticFiles(directory=config.STATIC_DIR / "assets"), name="assets")
+        server.get("/{path:path}", include_in_schema=False)(spa)
+else:
+    log.info("No frontend build at %s; serving API only", config.STATIC_DIR)
+
+
+# --- running both ----------------------------------------------------------------------
+class Server(uvicorn.Server):
+    def capture_signals(self):  # uvicorn's own would only stop one of the two
+        return contextlib.nullcontext()
+
+
+async def main() -> None:
+    servers = [
+        Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning",  # noqa: S104
+                              timeout_graceful_shutdown=3))
+        for app, port in ((public, config.PORT), (admin, config.ADMIN_PORT))
+    ]
+
+    def stop() -> None:
+        for s in servers:
+            s.should_exit = True
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(sig, stop)
+    await manager.open()
+    checking = asyncio.create_task(manager.keep_checking())
+    log.info("Dashboards on port %s, admin on port %s", config.PORT, config.ADMIN_PORT)
+    try:
+        await asyncio.gather(*(s.serve() for s in servers))
+    finally:
+        stop()
+        checking.cancel()
+        await manager.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,0 +1,119 @@
+import { CircleAlert, FileUp, Loader2, RefreshCw } from "lucide-react"
+import { useRef, useState } from "react"
+import { toast } from "sonner"
+
+import { AppCard } from "@/components/app-card"
+import { SettingsCard } from "@/components/settings-card"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useChange, useManager } from "@/hooks/use-data"
+import { api, type Job } from "@/lib/api"
+
+export function ManageView() {
+  const { data, error } = useManager()
+  const check = useChange(api.checkUpdates, ({ problems }) =>
+    problems.length ? toast.error(problems.join("\n")) : toast.success("Checked for updates"),
+  )
+  if (!data)
+    return error ? (
+      <p role="alert" className="p-12 text-center text-muted-foreground">
+        Couldn’t load the apps: {error.message}
+      </p>
+    ) : (
+      <Skeleton className="h-64 rounded-xl" />
+    )
+  const busy = !!data.job?.running
+
+  return (
+    <div className="flex flex-col gap-6">
+      {data.job && <JobStatus key={data.job.id} job={data.job} />}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-lg font-semibold">Apps</h1>
+          {data.apps.some((a) => a.repo) && (
+            <Button variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate(undefined)}>
+              <RefreshCw className={check.isPending ? "animate-spin" : ""} /> Check for updates
+            </Button>
+          )}
+        </div>
+        {data.apps.map((app) => (
+          <AppCard key={app.id} app={app} busy={busy} manager={data} />
+        ))}
+        {!data.apps.length && <p className="text-muted-foreground">Nothing is installed yet. Add the first app below.</p>}
+      </section>
+      <div className="grid items-start gap-6 md:grid-cols-2">
+        <InstallCard busy={busy} owners={data.owners} />
+        {/* keyed, so the fields follow what was saved */}
+        <SettingsCard key={`${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
+      </div>
+    </div>
+  )
+}
+
+function JobStatus({ job }: { job: Job }) {
+  const [hidden, setHidden] = useState(false)
+  if (hidden || (!job.running && !job.error)) return null
+  return (
+    <Alert variant={job.error ? "destructive" : "default"} aria-live="polite">
+      {job.error ? <CircleAlert /> : <Loader2 className="animate-spin" />}
+      <AlertTitle>{job.error ? `${job.title} didn’t work` : job.title}</AlertTitle>
+      <AlertDescription>
+        <span className="break-words">{job.error ?? `${job.step}…`}</span>
+        {job.error && (
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => setHidden(true)}>
+            Dismiss
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function InstallCard({ busy, owners }: { busy: boolean; owners: string[] }) {
+  const [repo, setRepo] = useState("")
+  const file = useRef<HTMLInputElement>(null)
+  const install = useChange(api.install, () => setRepo(""))
+  const upload = useChange(api.installFile)
+  const waiting = busy || install.isPending || upload.isPending
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Add an app</CardTitle>
+        <CardDescription>
+          Its latest release is downloaded from GitHub. Accounts allowed: {owners.join(", ")}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (repo.trim()) install.mutate(repo)
+          }}
+        >
+          <Input aria-label="GitHub repository" placeholder="https://github.com/sparkison/jarvis" value={repo} onChange={(e) => setRepo(e.target.value)} />
+          <Button type="submit" disabled={waiting || !repo.trim()}>
+            Install
+          </Button>
+        </form>
+        <input
+          ref={file}
+          type="file"
+          accept=".gz,.tgz"
+          className="hidden"
+          onChange={(e) => {
+            const chosen = e.target.files?.[0]
+            if (chosen) upload.mutate(chosen)
+            e.target.value = ""
+          }}
+        />
+        <Button variant="outline" className="self-start" disabled={waiting} onClick={() => file.current?.click()}>
+          {upload.isPending ? <Loader2 className="animate-spin" /> : <FileUp />} Install from a file
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
