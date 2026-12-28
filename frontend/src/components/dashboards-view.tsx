@@ -47,6 +47,8 @@ function DashboardCard({ app }: { app: Dashboard }) {
   return (
     <a
       href={app.url}
+      target="_blank"
+      rel="noopener"
       className="group flex h-full flex-col gap-4 rounded-xl border bg-card p-5 transition-colors outline-none hover:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <span className="flex items-start gap-4">
