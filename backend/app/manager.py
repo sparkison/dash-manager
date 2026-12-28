@@ -47,6 +47,7 @@ class Manager:
         self.data = data
         self.healthy_within = healthy_within
         self.runners: dict[str, Runner] = {}
+        self._tokens: dict[str, str] = {}
         # What's being worked on, or how the last thing went. One at a time keeps this simple and safe.
         self.job: dict | None = None
         self._task: asyncio.Task | None = None
@@ -118,13 +119,17 @@ class Manager:
             "PATH": f"{folder / '.venv/bin'}:{env.get('PATH', os.defpath)}",
             "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1",
             "PORT": str(app["port"]), "DATA_DIR": str(data), "STATIC_DIR": str(folder / "static"),
-            "ADMIN_PASSWORD": password,
+            "ADMIN_PASSWORD": password, "SUMMARY_TOKEN": self.token(app_id),
             # apps refuse to start when private without a password
             "PRIVATE": "true" if app["private"] and password and manifest["private"] else "false",
         }
         command = [part.replace("{port}", str(app["port"])) for part in manifest["command"]]
         command[0] = str(folder / ".venv/bin" / command[0])
         return Launch(command, folder, env, app["port"], manifest["health"])
+
+    def token(self, app_id: str) -> str:
+        """Lets us read an app's summary when it's private. New each time dash-manager starts."""
+        return self._tokens.setdefault(app_id, secrets.token_urlsafe(32))
 
     def password(self, app: dict) -> str:
         return {"none": "", "own": app["password"], "shared": self.db.get_setting("shared_password", "")}[

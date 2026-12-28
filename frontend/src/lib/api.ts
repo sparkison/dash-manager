@@ -1,5 +1,41 @@
-export type Session = { admin: boolean; authenticated: boolean }
-export type Dashboard = { id: string; name: string; description: string; version: string; online: boolean; url: string }
+export type Session = {
+  admin: boolean
+  authenticated: boolean
+  /** From the public page: where the admin one is. Null away from home. */
+  admin_url?: string | null
+  /** From the admin page: where the public one is */
+  public_url?: string
+}
+export type Notice = { id: string; level: "info" | "warning"; text: string }
+export type Dashboard = {
+  id: string
+  name: string
+  description: string
+  version: string
+  online: boolean
+  url: string
+  /** When the app last gave its summary, in seconds. Null without one, or when it isn't shared with this visitor. */
+  as_of: number | null
+  stats: { label: string; value: string }[]
+  notices: Notice[]
+  recent: { at: number; text: string }[]
+}
+export type Place = { name: string; region: string; country_code: string; latitude: number; longitude: number }
+export type Weather = {
+  /** Null away from home */
+  place: string | null
+  temperature: number
+  /** WMO weather code */
+  code: number
+  is_day: boolean
+  /** Today and the days after */
+  days: { date: string; code: number; high: number; low: number }[]
+  wet_unit: "in" | "mm"
+  /** Rain and melted snow in the last 7 days, and expected in the days shown */
+  wet_past: number
+  wet_ahead: number
+}
+export type Share = "home" | "everywhere" | "nobody"
 export type AppSetting = {
   key: string
   label: string
@@ -27,6 +63,7 @@ export type ManagedApp = {
   has_password: boolean
   private: boolean
   can_be_private: boolean
+  share: Share
   settings: AppSetting[]
 }
 export type Job = { id: string; app: string | null; title: string; step: string; running: boolean; error: string | null }
@@ -34,9 +71,9 @@ export type Manager = {
   apps: ManagedApp[]
   job: Job | null
   lan_host: string
+  place: Place | null
   has_shared_password: boolean
   checked_at: number | null
-  public_port: number
   owners: string[]
 }
 /** null leaves a password as it is */
@@ -45,6 +82,7 @@ export type AppConfig = {
   password_mode: PasswordMode
   password: string | null
   private: boolean
+  share: Share
   options: Record<string, string | null>
 }
 
@@ -70,6 +108,9 @@ export const api = {
   logIn: (password: string) => request<Session>("session", "POST", { password }),
   logOut: () => request<Session>("session", "DELETE"),
   dashboards: () => request<Dashboard[]>("dashboards"),
+  weather: () => request<Weather | null>("weather"),
+  places: (q: string) => request<Place[]>(`places?q=${encodeURIComponent(q)}`),
+  setPlace: (place: Place | null) => (place ? request("place", "PUT", place) : request("place", "DELETE")),
   manager: () => request<Manager>("manager"),
   install: (repo: string) => request("apps", "POST", { repo }),
   installFile: (file: File) => request("apps/file", "POST", file),

@@ -22,6 +22,12 @@ if BROKEN:
     sys.exit(3)
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/api/summary":
+            allowed = self.headers["Authorization"] == "Bearer " + os.environ["SUMMARY_TOKEN"]
+            file = data / "summary.json"
+            self.send_response((200 if file.exists() else 404) if allowed else 401); self.end_headers()
+            self.wfile.write(file.read_bytes() if file.exists() else b"")
+            return
         self.send_response(200); self.end_headers()
         self.wfile.write(json.dumps({"version": "VERSION", **os.environ}).encode())
     def log_message(self, *a): pass

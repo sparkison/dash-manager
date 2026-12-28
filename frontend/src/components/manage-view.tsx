@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { AppCard } from "@/components/app-card"
+import { PlaceCard } from "@/components/place-card"
 import { SettingsCard } from "@/components/settings-card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -45,7 +46,10 @@ export function ManageView() {
         {!data.apps.length && <p className="text-muted-foreground">Nothing is installed yet. Add the first app below.</p>}
       </section>
       <div className="grid items-start gap-6 md:grid-cols-2">
-        <InstallCard busy={busy} owners={data.owners} />
+        <div className="flex flex-col gap-6">
+          <InstallCard busy={busy} owners={data.owners} />
+          <PlaceCard place={data.place} />
+        </div>
         {/* keyed, so the fields follow what was saved */}
         <SettingsCard key={`${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
       </div>

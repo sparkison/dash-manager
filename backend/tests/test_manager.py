@@ -5,7 +5,7 @@ import shutil
 import httpx
 import pytest
 
-from app import bundles, releases
+from app import bundles, releases, summaries
 from app.db import Database
 from app.manager import Busy, Manager, ManagerError, clean_options
 
@@ -241,3 +241,27 @@ def test_options():
     assert clean_options(manifest, {"N": "5", "S": None, "OTHER": "x"}, {"S": "kept"}) == {"N": "5", "S": "kept"}
     with pytest.raises(ManagerError):
         clean_options(manifest, {"N": "five"}, {})
+
+
+def test_collects_summaries(data, make_bundle, caplog):
+    async def scenario(manager):
+        file = data / "apps/tiny/summary.json"
+        collector = summaries.Summaries(manager)
+
+        async def collect():
+            collector._asked.clear()
+            await collector.collect()
+            return manager.db.app("tiny")["summary"]
+        await install(manager, make_bundle())
+        assert await collect() is None  # an app without one
+        file.write_text('{"stats": [{"label": "Plants", "value": "3"}], "more": 1}')
+        kept = await collect()
+        assert kept["stats"] == [{"label": "Plants", "value": "3"}] and kept["notices"] == [] and kept["at"]
+        await collector.collect()  # not due yet
+        for wrong in ('{"stats": [{"label": 3}]}', "nonsense", '{"stats": [{"label": 3}]}'):
+            file.write_text(wrong)
+            assert await collect() == kept
+        await manager.set_enabled("tiny", False)
+        assert await collect() == kept
+    run(data, scenario)
+    assert "no usable summary" in caplog.text

@@ -18,7 +18,8 @@ MANIFEST = "dash-app.json"
 MAX_BUNDLE = 200 * 1024 * 1024
 MAX_UNPACKED = 1024 * 1024 * 1024
 # Set by dash-manager, or able to change how the app's Python runs
-RESERVED = re.compile(r"PORT|DATA_DIR|STATIC_DIR|ADMIN_PASSWORD|PRIVATE|PATH|HOME|(PYTHON|LD_|DYLD_|UV_).*")
+RESERVED = re.compile(
+    r"PORT|DATA_DIR|STATIC_DIR|ADMIN_PASSWORD|PRIVATE|SUMMARY_TOKEN|PATH|HOME|(PYTHON|LD_|DYLD_|UV_).*")
 
 
 class BundleError(Exception):

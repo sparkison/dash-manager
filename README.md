@@ -5,13 +5,14 @@ Runs several self-hosted dashboards in one Docker container. It installs them fr
 - **Install:** paste a GitHub link. The app's latest release is downloaded, checked and started.
 - **Update:** new releases show up as a button. The app's data is backed up first. If the new version doesn't start, the old one and its data are put back.
 - **Configure:** port, password (none, shared or its own) and each app's own settings.
+- **At a glance:** a few numbers from each app, what needs attention, what happened lately, and the weather. An app that's down shows its last numbers and when they're from.
 - **Keep running:** an app that stops by itself is restarted. Each has its log on the admin page.
 
 ## Two ports
 
 | Port | What it's for |
 |---|---|
-| `7400` | The dashboards: names, whether they're online, and links. Nothing can be changed here. |
+| `7400` | The dashboards, with their numbers and notices, and the weather. Nothing can be changed here. |
 | `7401` | Admin: installing, updating, passwords and logs. Always asks for `ADMIN_PASSWORD`. |
 
 **Only ever point a tunnel at `7400`.** The admin port turns away requests that come through Cloudflare, but don't rely on that alone. The links go to the server's address at home, so they don't open from elsewhere. That address and the apps' names are visible to anyone who can open the page; put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front to keep it to yourself.
@@ -26,6 +27,16 @@ The apps have 7200 to 7399 to themselves. By default:
 | The next one | `7230`, and so on |
 
 If an app's usual port already belongs to another app, it gets the next free one. Any of them can be changed on the admin page.
+
+### Who sees the numbers
+
+Each app has a setting for this on the admin page:
+
+- **Only at home** (the default): visitors through Cloudflare see the app's name and whether it's online, not its numbers or notices.
+- **Everywhere:** through the tunnel too. Choose this once Cloudflare Access is in front, unless everyone may see them.
+- **Hidden**
+
+Being away is recognised by the headers Cloudflare adds. Another kind of tunnel or proxy doesn't add them, so there everyone counts as being at home. The weather is shown to everyone, but the town's name only at home.
 
 ## Run it
 
@@ -99,7 +110,19 @@ Start from [dashboard-template](https://github.com/sparkison/dashboard-template)
 
 2. **A bundle** on each release: a file ending in `-bundle.tar.gz` with `dash-app.json`, `requirements.txt`, `app/` and `static/`. Jarvis's `scripts/bundle.sh` and the `release` job in its workflow make one whenever a version tag is pushed. The version in the bundle has to match the tag.
 
-The app gets `PORT`, `DATA_DIR`, `STATIC_DIR`, `ADMIN_PASSWORD`, `PRIVATE` and `TZ`, and Python 3.12. System programs it runs, such as `curl`, have to be in dash-manager's [Dockerfile](Dockerfile).
+3. **`/api/summary`** (optional), for the dashboards page. Every list can be left out:
+
+   ```json
+   {
+     "stats": [{ "label": "November", "value": "$412" }],
+     "notices": [{ "id": "3-missing", "level": "info", "text": "Water: November isn’t entered yet" }],
+     "recent": [{ "at": 1798480000, "text": "Gas for November: $61" }]
+   }
+   ```
+
+   It's asked for once a minute, with `Authorization: Bearer <SUMMARY_TOKEN>`, so a private app can let only dash-manager in. `level` is `info` or `warning`, and `at` is in seconds since 1970. Someone can dismiss a notice, which hides it in their browser until its `id` changes.
+
+The app gets `PORT`, `DATA_DIR`, `STATIC_DIR`, `ADMIN_PASSWORD`, `PRIVATE`, `SUMMARY_TOKEN` and `TZ`, and Python 3.12. System programs it runs, such as `curl`, have to be in dash-manager's [Dockerfile](Dockerfile).
 
 **Security:** apps run as the same user, so one could read another's data. That's why only accounts in `ALLOWED_OWNERS` are accepted.
 
@@ -109,9 +132,17 @@ The app gets `PORT`, `DATA_DIR`, `STATIC_DIR`, `ADMIN_PASSWORD`, `PRIVATE` and `
 cd backend && uv venv --seed --python 3.12 .venv && .venv/bin/pip install -r requirements-dev.txt
 ADMIN_PASSWORD=dev DATA_DIR=../data .venv/bin/python -m app.main   # :7400 and :7401
 
-cd frontend && npm install && npm run dev                          # the admin page, on :5173
-DASH_API=http://localhost:7400 npm run dev                         # the public page
+cd frontend && npm install && npm run dev                          # the admin page, on :7411
+npm run dev:public                                                 # the public page, on :7410
 ```
+
+To install apps straight from their project folders, with the data they already have there:
+
+```sh
+scripts/dev_install.py ../jarvis ../mooncat-dashboard ../bambu-dashboard
+```
+
+Run it again after changing one. It links the project's `data` folder instead of copying it, so don't run the app by itself at the same time. To disconnect one, uninstall it on the admin page and remove the link `data/apps/<id>`, without a slash at the end.
 
 Checks: `ruff check` in the root, `pytest` in `backend`, and `npm run lint` and `npm run build` in `frontend`.
 

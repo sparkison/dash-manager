@@ -9,16 +9,18 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
+import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
 
-from . import bundles, config, releases
+from . import bundles, config, releases, weather
 from .auth import COOKIE, MAX_AGE, Auth
 from .db import Database
 from .manager import Busy, Manager, ManagerError, clean_options
+from .summaries import Summaries
 
 logging.basicConfig(level=config.LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -32,6 +34,8 @@ if config.PORT == config.ADMIN_PORT:
 db = Database(config.DATA_DIR / "manager.db")
 auth = Auth(db)
 manager = Manager(db, config.DATA_DIR)
+summaries = Summaries(manager)
+forecasts = weather.Weather(db)
 
 public = FastAPI(title="Dashboards", docs_url=None, redoc_url=None, openapi_url=None)
 admin = FastAPI(title="dash-manager", docs_url=None, redoc_url=None, openapi_url=None)
@@ -46,15 +50,41 @@ def found(app_id: str) -> dict:
     return app
 
 
-def dashboards(request: Request) -> list[dict]:
-    """What anyone may see: names, whether they're up, and their address at home."""
+def through_tunnel(request: Request) -> bool:
+    """Cloudflare adds these to everything it passes on, and a visitor can't take them out."""
+    return "cf-ray" in request.headers or "cf-connecting-ip" in request.headers
+
+
+def home_url(request: Request, port: int) -> str:
     host = db.get_setting("lan_host") or request.url.hostname
-    host = f"[{host}]" if ":" in host else host
-    return [
-        {"id": a["id"], "name": a["manifest"]["name"], "description": a["manifest"]["description"],
-         "version": a["version"], "online": manager.runner(a["id"]).healthy, "url": f"http://{host}:{a['port']}"}
-        for a in db.apps() if a["enabled"]
-    ]
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+
+
+def dashboards(request: Request) -> list[dict]:
+    """Names, whether they're up, and their address at home. An app's summary only for those it's shared with."""
+    away = through_tunnel(request)
+    result = []
+    for a in db.apps():
+        if not a["enabled"]:
+            continue
+        shown = a["share"] == "everywhere" or (a["share"] == "home" and not away)
+        summary = (shown and a["summary"]) or {"at": None, "stats": [], "notices": [], "recent": []}
+        notices = list(summary["notices"])
+        if shown and a["latest"] and a["latest"]["version"] != a["version"]:
+            notices.append({"id": f"update-{a['latest']['version']}", "level": "info",
+                            "text": f"{a['latest']['version']} is available"})
+        result.append({
+            "id": a["id"], "name": a["manifest"]["name"], "description": a["manifest"]["description"],
+            "version": a["version"], "online": manager.runner(a["id"]).healthy, "url": home_url(request, a["port"]),
+            "as_of": summary["at"], "stats": summary["stats"], "notices": notices, "recent": summary["recent"],
+        })
+    return result
+
+
+def current_weather(request: Request) -> dict | None:
+    """Without the town's name for anyone away from home."""
+    now, place = forecasts.current(), db.get_setting("place")
+    return {**now, "place": None if through_tunnel(request) else place["name"]} if now and place else None
 
 
 def icon(app_id: str) -> FileResponse:
@@ -73,12 +103,15 @@ def health() -> dict:
 for server in (public, admin):
     server.get("/api/dashboards")(dashboards)
     server.get("/api/dashboards/{app_id}/icon")(icon)
+    server.get("/api/weather")(current_weather)
     server.get("/api/health")(health)
 
 
 @public.get("/api/session")
-def public_session():
-    return {"admin": False, "authenticated": False}
+def public_session(request: Request):
+    """With the admin page's address, but only for someone at home."""
+    return {"admin": False, "authenticated": False,
+            "admin_url": None if through_tunnel(request) else home_url(request, config.ADMIN_PORT)}
 
 
 # --- admin: who's asking ---------------------------------------------------------------
@@ -94,7 +127,7 @@ def from_our_page(request: Request) -> bool:
 @admin.middleware("http")
 async def home_only(request: Request, call_next):
     """The admin port isn't for the internet, and other websites can't use a logged-in browser to reach it."""
-    if "cf-ray" in request.headers or "cf-connecting-ip" in request.headers:
+    if through_tunnel(request):
         return JSONResponse({"detail": "The admin port can’t be used through a tunnel."}, 403)
     if request.method not in ("GET", "HEAD") and not from_our_page(request):
         return JSONResponse({"detail": "That request came from another website."}, 403)
@@ -118,9 +151,13 @@ class PasswordIn(BaseModel):
 one_guess = asyncio.Lock()
 
 
+def admin_state(request: Request, authenticated: bool) -> dict:
+    return {"admin": True, "authenticated": authenticated, "public_url": home_url(request, config.PORT)}
+
+
 @admin.get("/api/session")
 def admin_session(request: Request):
-    return {"admin": True, "authenticated": auth.authenticated(request)}
+    return admin_state(request, auth.authenticated(request))
 
 
 @admin.post("/api/session")
@@ -133,13 +170,13 @@ async def log_in(body: PasswordIn, request: Request, response: Response):
     host = request.url.hostname
     if not db.get_setting("lan_host") and host not in (None, "localhost", "127.0.0.1", "::1"):
         db.set_setting("lan_host", host)  # this port is only used at home, so that's the server's address there
-    return {"admin": True, "authenticated": True}
+    return admin_state(request, True)
 
 
 @admin.delete("/api/session")
-def log_out(response: Response):
+def log_out(request: Request, response: Response):
     response.delete_cookie(COOKIE)
-    return {"admin": True, "authenticated": False}
+    return admin_state(request, False)
 
 
 # --- admin: apps -----------------------------------------------------------------------
@@ -152,7 +189,7 @@ def app_details(app: dict) -> dict:
         "state": runner.state, "error": runner.error, "started_at": runner.started_at,
         "update": latest if latest and latest["version"] != app["version"] else None,
         "password_mode": app["password_mode"], "has_password": bool(app["password"]),
-        "private": app["private"], "can_be_private": manifest["private"],
+        "private": app["private"], "share": app["share"], "can_be_private": manifest["private"],
         "settings": [
             # secrets don't go back to the browser, only whether there is one
             {**s, "value": "" if s["type"] == "password" else app["options"].get(s["key"], s["default"]),
@@ -168,9 +205,9 @@ def overview():
         "apps": [app_details(a) for a in db.apps()],
         "job": manager.job,
         "lan_host": db.get_setting("lan_host") or "",
+        "place": db.get_setting("place"),
         "has_shared_password": bool(db.get_setting("shared_password")),
         "checked_at": db.get_setting("checked_at"),
-        "public_port": config.PORT,
         "owners": sorted(config.ALLOWED_OWNERS),
     }
 
@@ -234,6 +271,7 @@ class ConfigIn(BaseModel):
     password_mode: Literal["none", "shared", "own"]
     password: Password | None = None  # None keeps the one it has
     private: bool = False
+    share: Literal["home", "everywhere", "nobody"] = "home"
     options: dict[str, Annotated[str, Field(max_length=2000)] | None] = {}
 
 
@@ -285,6 +323,35 @@ async def save_settings(body: SettingsIn):
     return {"ok": True}
 
 
+class Place(BaseModel):
+    """A town, as found by /api/places."""
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    region: Annotated[str, Field(max_length=200)] = ""
+    country_code: Annotated[str, Field(max_length=2)] = ""
+    latitude: Annotated[float, Field(ge=-90, le=90)]
+    longitude: Annotated[float, Field(ge=-180, le=180)]
+
+
+@admin.get("/api/places", dependencies=ADMIN)
+def find_places(q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]):
+    try:
+        return weather.search(q)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, "Couldn’t reach the weather service. Try again in a minute.") from e
+
+
+@admin.put("/api/place", dependencies=ADMIN)
+async def set_place(body: Place):
+    forecasts.set_place(body.model_dump())
+    return {"ok": True}
+
+
+@admin.delete("/api/place", dependencies=ADMIN)
+async def remove_place():
+    forecasts.set_place(None)
+    return {"ok": True}
+
+
 # --- frontend --------------------------------------------------------------------------
 async def spa(path: str):
     if path.startswith("api/"):
@@ -324,13 +391,14 @@ async def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop)
     await manager.open()
-    checking = asyncio.create_task(manager.keep_checking())
+    jobs = [asyncio.create_task(job) for job in (manager.keep_checking(), summaries.run(), forecasts.run())]
     log.info("Dashboards on port %s, admin on port %s", config.PORT, config.ADMIN_PORT)
     try:
         await asyncio.gather(*(s.serve() for s in servers))
     finally:
         stop()
-        checking.cancel()
+        for job in jobs:
+            job.cancel()
         await manager.close()
 
 

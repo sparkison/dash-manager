@@ -23,10 +23,14 @@ CREATE TABLE IF NOT EXISTS apps (
   private       INTEGER NOT NULL DEFAULT 0,
   options       TEXT NOT NULL DEFAULT '{}',      -- JSON, values for the manifest's settings
   latest        TEXT,                            -- JSON, newest release on GitHub; see releases.py
-  pending       TEXT                             -- JSON, an update that hasn't proven itself yet
+  pending       TEXT,                            -- JSON, an update that hasn't proven itself yet
+  share         TEXT NOT NULL DEFAULT 'home',    -- who sees its summary: 'home' | 'everywhere' | 'nobody'
+  summary       TEXT                             -- JSON, the last one it gave; see summaries.py
 );
 """
-JSON_COLUMNS = {"manifest", "options", "latest", "pending"}
+JSON_COLUMNS = {"manifest", "options", "latest", "pending", "summary"}
+# Not in the first version
+ADDED = {"share": "TEXT NOT NULL DEFAULT 'home'", "summary": "TEXT"}
 
 
 class Database:
@@ -39,6 +43,10 @@ class Database:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
+            columns = {c["name"] for c in self.query("PRAGMA table_info(apps)")}
+            for name, kind in ADDED.items():
+                if name not in columns:
+                    self._conn.execute(f"ALTER TABLE apps ADD COLUMN {name} {kind}")
 
     def query(self, sql: str, params: tuple | list = ()) -> list[dict]:
         with self._lock:

@@ -8,13 +8,14 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useChange } from "@/hooks/use-data"
-import { api, type ManagedApp, type Manager, type PasswordMode } from "@/lib/api"
+import { api, type ManagedApp, type Manager, type PasswordMode, type Share } from "@/lib/api"
 
 export function ConfigDialog({ app, manager, busy, onClose }: { app: ManagedApp; manager: Manager; busy: boolean; onClose: () => void }) {
   const [port, setPort] = useState(String(app.port))
   const [mode, setMode] = useState<PasswordMode>(app.password_mode)
   const [password, setPassword] = useState("")
   const [isPrivate, setPrivate] = useState(app.private)
+  const [share, setShare] = useState<Share>(app.share)
   const [options, setOptions] = useState<Record<string, string>>(() => Object.fromEntries(app.settings.map((s) => [s.key, s.value])))
   const [removing, setRemoving] = useState(false)
   const save = useChange(api.configure, () => {
@@ -45,6 +46,7 @@ export function ConfigDialog({ app, manager, busy, onClose }: { app: ManagedApp;
                 password_mode: mode,
                 password: password || null,
                 private: mode !== "none" && isPrivate,
+                share,
                 // an empty password field means it wasn't touched
                 options: Object.fromEntries(app.settings.map((s) => [s.key, s.type === "password" && !options[s.key] ? null : options[s.key]])),
               },
@@ -87,6 +89,22 @@ export function ConfigDialog({ app, manager, busy, onClose }: { app: ManagedApp;
               <Switch id="private" checked={isPrivate} onCheckedChange={setPrivate} />
             </div>
           )}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="share">Numbers and notices on the dashboards page</Label>
+            <Select value={share} onValueChange={(v) => setShare(v as Share)}>
+              <SelectTrigger id="share" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="home">Only at home</SelectItem>
+                <SelectItem value="everywhere">Everywhere, also through the tunnel</SelectItem>
+                <SelectItem value="nobody">Hidden</SelectItem>
+              </SelectContent>
+            </Select>
+            {share !== "nobody" && mode !== "none" && isPrivate && (
+              <p className="text-sm text-muted-foreground">The app asks for a password before showing anything, but that page doesn’t.</p>
+            )}
+          </div>
           {app.settings.map((s) => {
             const set = (value: string) => setOptions((o) => ({ ...o, [s.key]: value }))
             return (

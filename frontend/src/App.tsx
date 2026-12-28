@@ -1,20 +1,24 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { LogOut, Moon, Sun } from "lucide-react"
-import { useTheme } from "next-themes"
+import { LayoutDashboard, LogOut, Moon, Settings2, Sun } from "lucide-react"
 import { useEffect } from "react"
 
 import { DashboardsView } from "@/components/dashboards-view"
 import { Footer } from "@/components/footer"
 import { LogInForm } from "@/components/log-in-form"
 import { ManageView } from "@/components/manage-view"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useSession } from "@/hooks/use-data"
+import { useSharedTheme } from "@/hooks/use-shared-theme"
 import { api } from "@/lib/api"
+
+/** In development each page has its own server: see vite.config.ts */
+const devUrl = (port: number) => (import.meta.env.DEV ? `http://${location.hostname}:${port}` : undefined)
 
 /** The same page on both ports: the server says whether this is the admin one. */
 export default function App() {
   const { data: session, error } = useSession()
-  const { resolvedTheme, setTheme } = useTheme()
+  const { isDark, toggle } = useSharedTheme()
   const qc = useQueryClient()
   const logOut = useMutation({
     mutationFn: api.logOut,
@@ -23,7 +27,8 @@ export default function App() {
       qc.setQueryData(["session"], s)
     },
   })
-  const title = session?.admin ? "dash-manager" : "Dashboards"
+  const publicUrl = session?.admin ? (devUrl(7410) ?? session.public_url) : undefined
+  const title = session?.admin ? "Dashboards admin" : "Dashboards"
   useEffect(() => {
     document.title = title
   }, [title])
@@ -33,15 +38,30 @@ export default function App() {
       <header className="sticky top-0 z-20 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-14 max-w-screen-xl items-center gap-2 px-4">
           <div className="flex flex-1 items-center gap-2 font-semibold">
-            <img src="/favicon.svg" alt="" className="size-7" /> {title}
+            <img src="/favicon.svg" alt="" className="size-7" /> Dashboards
+            {session?.admin && <Badge variant="secondary">Admin</Badge>}
           </div>
+          {publicUrl && (
+            <Button variant="ghost" size="sm" asChild>
+              <a href={publicUrl}>
+                <LayoutDashboard /> View dashboards
+              </a>
+            </Button>
+          )}
           {session?.admin && session.authenticated && (
             <Button variant="ghost" size="sm" onClick={() => logOut.mutate()}>
               <LogOut /> Log out
             </Button>
           )}
-          <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-            {resolvedTheme === "dark" ? <Sun /> : <Moon />}
+          {session?.admin_url && (
+            <Button variant="ghost" size="sm" asChild>
+              <a href={devUrl(7411) ?? session.admin_url}>
+                <Settings2 /> Manage
+              </a>
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={toggle}>
+            {isDark ? <Sun /> : <Moon />}
           </Button>
         </div>
       </header>

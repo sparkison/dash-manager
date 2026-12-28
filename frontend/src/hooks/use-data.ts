@@ -5,6 +5,7 @@ import { api } from "@/lib/api"
 
 export const useSession = () => useQuery({ queryKey: ["session"], queryFn: api.session })
 export const useDashboards = () => useQuery({ queryKey: ["dashboards"], queryFn: api.dashboards, refetchInterval: 15_000 })
+export const useWeather = () => useQuery({ queryKey: ["weather"], queryFn: api.weather, refetchInterval: 5 * 60_000 })
 /** Asks more often while something is happening. */
 export const useManager = () =>
   useQuery({

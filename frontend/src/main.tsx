@@ -6,7 +6,10 @@ import { createRoot } from "react-dom/client"
 import App from "@/App"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { loadSharedTheme } from "@/hooks/use-shared-theme"
 import "./index.css"
+
+loadSharedTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
