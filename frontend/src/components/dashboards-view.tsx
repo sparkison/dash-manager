@@ -49,12 +49,25 @@ function DashboardCard({ app }: { app: Dashboard }) {
       href={app.url}
       target="_blank"
       rel="noopener"
-      className="group flex h-full flex-col gap-4 rounded-xl border bg-card p-5 transition-colors outline-none hover:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group relative isolate flex h-full flex-col gap-5 overflow-hidden rounded-xl border bg-card p-5 shadow-sm transition-[border-color,box-shadow,translate] duration-200 outline-none hover:border-ring hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:hover:-translate-y-0.5"
     >
-      <span className="flex items-start gap-4">
-        <img src={iconUrl(app)} alt="" className="size-12 shrink-0" />
+      {/* the logo again, blurred into a glow, so every app brings its own color */}
+      <img
+        src={iconUrl(app)}
+        alt=""
+        className={cn(
+          "pointer-events-none absolute -top-20 -left-16 -z-10 size-64 max-w-none opacity-20 blur-3xl brightness-150 saturate-200 dark:brightness-100 transition-opacity duration-200 group-hover:opacity-35 dark:opacity-25 dark:group-hover:opacity-40",
+          !app.online && "grayscale",
+        )}
+      />
+      <span className="flex items-center gap-4">
+        <img
+          src={iconUrl(app)}
+          alt=""
+          className="size-16 shrink-0 drop-shadow-md transition-transform duration-200 motion-safe:group-hover:scale-105"
+        />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex items-center gap-1 font-semibold">
+          <span className="flex items-center gap-1 text-lg leading-snug font-semibold">
             {app.name}
             <ArrowUpRight className="size-4 text-muted-foreground transition-colors group-hover:text-foreground" />
           </span>
@@ -62,7 +75,7 @@ function DashboardCard({ app }: { app: Dashboard }) {
         </span>
       </span>
       {app.stats.length > 0 && (
-        <span className={cn("grid grid-cols-2 gap-x-4 gap-y-3", !app.online && "opacity-60")}>
+        <span className={cn("grid grid-cols-2 gap-x-4 gap-y-3 border-t border-foreground/10 pt-4", !app.online && "opacity-60")}>
           {app.stats.map((s) => (
             <span key={s.label} className="flex min-w-0 flex-col">
               <span className="truncate text-xs text-muted-foreground">{s.label}</span>
@@ -71,11 +84,28 @@ function DashboardCard({ app }: { app: Dashboard }) {
           ))}
         </span>
       )}
-      <span className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
-        <span className={cn("size-2 rounded-full", app.online ? "bg-chart-1" : "bg-destructive")} />
-        {app.online ? "Online" : `Offline${app.as_of ? `, last seen ${ago(app.as_of)}` : ""}`}
-      </span>
+      <Status app={app} />
     </a>
+  )
+}
+
+/** Brighter than the theme's own colors, so it can be read at a glance. Only a running app pulses. */
+function Status({ app }: { app: Dashboard }) {
+  return (
+    <span
+      className={cn(
+        "mt-auto flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-xs font-medium",
+        app.online
+          ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+          : "bg-red-500/15 text-red-800 dark:text-red-300",
+      )}
+    >
+      <span className="relative flex size-2.5">
+        {app.online && <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-75 motion-reduce:hidden dark:bg-emerald-400" />}
+        <span className={cn("relative size-2.5 rounded-full", app.online ? "bg-emerald-500 dark:bg-emerald-400" : "bg-red-500")} />
+      </span>
+      {app.online ? "Online" : `Offline${app.as_of ? `, last seen ${ago(app.as_of)}` : ""}`}
+    </span>
   )
 }
 
