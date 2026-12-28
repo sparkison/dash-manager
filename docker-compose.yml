@@ -1,7 +1,8 @@
 services:
   dash-manager:
-    build: .
-    # image: ghcr.io/sparkison/dash-manager:latest   # once GitHub Actions has published it
+    # Published by this repo's GitHub Actions workflow
+    image: ghcr.io/sparkison/dash-manager:latest
+    # build: .            # or build locally instead of pulling
     container_name: dash-manager
     # Host networking, so new apps can open their ports without changing this file, and so
     # bambu-dashboard can hear printers announce themselves. It needs a Linux server.

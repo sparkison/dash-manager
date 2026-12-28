@@ -9,6 +9,16 @@ Runs several self-hosted dashboards in one Docker container. It installs them fr
 - **At a glance:** a few numbers from each app, what needs attention, what happened lately, and the weather. An app that's down shows its last numbers and when they're from.
 - **Keep running:** an app that stops by itself is restarted. Each has its log on the admin page.
 
+## Screenshots
+
+The numbers are made up.
+
+![The dashboards page: weather, a card for each app, what needs attention and what happened lately](docs/screenshots/dashboards.webp)
+
+| Light theme | Admin |
+| --- | --- |
+| ![The dashboards page in the light theme](docs/screenshots/dashboards-light.webp) | ![The admin page: apps, an update that's ready, and settings](docs/screenshots/admin.webp) |
+
 ## Two ports
 
 | Port | What it's for |
@@ -22,9 +32,9 @@ The apps have 7200 to 7399 to themselves. By default:
 
 | App | Port |
 |---|---|
-| bambu-dashboard | `7200` |
-| mooncat-dashboard | `7210` |
-| jarvis | `7220` |
+| [bambu-dashboard](https://github.com/sparkison/bambu-dashboard) | `7200` |
+| [mooncat-dashboard](https://github.com/sparkison/mooncat-dashboard) | `7210` |
+| [jarvis](https://github.com/sparkison/jarvis) | `7220` |
 | The next one | `7230`, and so on |
 
 If an app's usual port already belongs to another app, it gets the next free one. Any of them can be changed on the admin page.
@@ -45,7 +55,7 @@ On a Linux server:
 
 ```sh
 cp .env.example .env   # set ADMIN_PASSWORD
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `http://<your-server>:7401`, log in, and add an app.
@@ -62,7 +72,23 @@ Docker Desktop on a Mac handles `network_mode: host` differently. There, replace
 | `UPDATE_CHECK_INTERVAL` | `21600` | Seconds between checks for new releases |
 | `GITHUB_TOKEN` | *(none)* | Only for apps in private repositories |
 
-Updating dash-manager itself is still `docker compose up -d --build` (or `pull`). The apps stop while it restarts.
+To update dash-manager itself, run `docker compose pull && docker compose up -d`. The apps stop while it restarts.
+
+### Through a Cloudflare tunnel
+
+Add this under `services` in `docker-compose.yml`, with `CF_TOKEN` in `.env`:
+
+```yaml
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TOKEN}
+    network_mode: host
+    restart: unless-stopped
+```
+
+In Cloudflare, point the hostname at `http://localhost:7400`. The container's name doesn't work there, because dash-manager uses the server's own network. Don't add a hostname for `7401` or for an app's port.
 
 ## Moving an app here
 
@@ -149,6 +175,14 @@ Run it again after changing one. It links the project's `data` folder instead of
 
 Checks: `ruff check` in the root, `pytest` in `backend`, and `npm run lint` and `npm run build` in `frontend`.
 
+### Releases
+
+Every push to `main` is tested, checked for known vulnerabilities, and published as the `latest` Docker image. The version in the footer comes from the last version tag:
+
+```sh
+git tag v1.2.3 && git push origin v1.2.3
+```
+
 ## License
 
-[MIT](LICENSE). The weather comes from [Open-Meteo](https://open-meteo.com/) and its icons are [Meteocons](https://github.com/basmilius/weather-icons) by Bas Milius (MIT).
+[MIT](LICENSE) © 2026 [sparkison](https://github.com/sparkison). The weather comes from [Open-Meteo](https://open-meteo.com/) and its icons are [Meteocons](https://github.com/basmilius/weather-icons) by Bas Milius (MIT).
