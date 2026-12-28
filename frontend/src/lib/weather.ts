@@ -52,16 +52,3 @@ export function describe(code: number, day = true): Look {
   if (code <= 86) return look("snow", "Snow", snow, CloudSnow)
   return look("storm", "Thunderstorms", thunderstorms, CloudLightning)
 }
-
-/**
- * In development, ?weather=snow shows that instead, and ?weather=clear-night the same after dark. Any WMO code works
- * too, such as 75 for heavy snow.
- */
-export function pretend(): { code: number; is_day: boolean } | null {
-  const asked = import.meta.env.DEV && new URLSearchParams(location.search).get("weather")
-  if (!asked) return null
-  const [name, night] = asked.split("-")
-  const codes: Record<string, number> = { clear: 0, partly: 2, overcast: 3, fog: 45, drizzle: 53, rain: 63, snow: 73, storm: 95 }
-  const code = codes[name] ?? Number(name)
-  return Number.isFinite(code) ? { code, is_day: night !== "night" } : null
-}
