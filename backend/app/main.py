@@ -82,13 +82,21 @@ def public_session():
 
 
 # --- admin: who's asking ---------------------------------------------------------------
+def from_our_page(request: Request) -> bool:
+    """Whether a change was asked for by the admin page. The apps on this server's other ports don't count."""
+    if site := request.headers.get("sec-fetch-site"):  # set by the browser, so it holds behind a proxy too
+        return site in ("same-origin", "none")
+    origin = request.headers.get("origin")  # browsers leave the other one out on plain http, except on localhost
+    hosts = (request.headers.get("host"), request.headers.get("x-forwarded-host"))
+    return origin is None or urlsplit(origin).netloc in hosts
+
+
 @admin.middleware("http")
 async def home_only(request: Request, call_next):
     """The admin port isn't for the internet, and other websites can't use a logged-in browser to reach it."""
     if "cf-ray" in request.headers or "cf-connecting-ip" in request.headers:
         return JSONResponse({"detail": "The admin port can’t be used through a tunnel."}, 403)
-    origin = request.headers.get("origin")
-    if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+    if request.method not in ("GET", "HEAD") and not from_our_page(request):
         return JSONResponse({"detail": "That request came from another website."}, 403)
     return await call_next(request)
 

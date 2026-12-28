@@ -7,5 +7,6 @@ import { defineConfig } from "vite"
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "./src") } },
-  server: { proxy: { "/api": process.env.DASH_API ?? "http://localhost:7401" } },
+  // keeps the page's own address on requests: the admin server refuses ones that seem to come from another website
+  server: { proxy: { "/api": { target: process.env.DASH_API ?? "http://localhost:7401", changeOrigin: false } } },
 })

@@ -42,3 +42,16 @@ def test_refuses_the_tunnel_and_other_websites(admin):
     assert admin.post("/api/session", json=login, headers={"Cf-Ray": "x"}).status_code == 403
     assert admin.post("/api/session", json=login, headers={"Origin": "http://192.168.1.50:7220"}).status_code == 403
     assert admin.post("/api/session", json=login, headers={"Origin": "http://192.168.1.50:7401"}).status_code == 200
+
+
+def test_behind_a_proxy(admin):
+    """A proxy can change Host, which used to look like another website."""
+    def status(**headers):
+        headers = {k.replace("_", "-"): v for k, v in headers.items()}
+        return admin.post("/api/session", json={"password": "letmein"}, headers=headers).status_code
+    assert status(Origin="http://localhost:5173", Sec_Fetch_Site="same-origin") == 200
+    assert status(Origin="https://dash.test", X_Forwarded_Host="dash.test") == 200
+    assert status(Origin="https://dash.test") == 403
+    # another website, or another app on this server
+    assert status(Origin="http://192.168.1.50:7401", Sec_Fetch_Site="cross-site") == 403
+    assert status(Origin="http://192.168.1.50:7401", Sec_Fetch_Site="same-site") == 403
