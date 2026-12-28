@@ -1,0 +1,107 @@
+/* Only transform and opacity move, which the graphics card does by itself. */
+.weather-scene {
+  --sky: transparent;
+  --cloud: oklch(0.75 0.02 250 / 0.35);
+  --drop: oklch(0.6 0.13 240 / 0.55);
+  --flake: white;
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(100deg, var(--sky), transparent 75%);
+
+  &[data-sky="clear"], &[data-sky="partly"] { --sky: oklch(0.9 0.09 85 / 0.55); }
+  &[data-sky="overcast"], &[data-sky="fog"] { --sky: oklch(0.85 0.015 250 / 0.6); }
+  &[data-sky="drizzle"], &[data-sky="rain"] { --sky: oklch(0.85 0.05 240 / 0.6); }
+  &[data-sky="snow"] { --sky: oklch(0.84 0.06 235 / 0.75); background: linear-gradient(100deg, var(--sky), oklch(0.9 0.035 235 / 0.7)); }
+  &[data-sky="storm"] { --sky: oklch(0.75 0.06 285 / 0.55); }
+
+  .dark & {
+    --cloud: oklch(0.75 0.02 250 / 0.13);
+    --drop: oklch(0.8 0.1 235 / 0.5);
+    &[data-sky="clear"], &[data-sky="partly"] { --sky: oklch(0.6 0.12 70 / 0.28); }
+    &[data-sky="overcast"], &[data-sky="fog"] { --sky: oklch(0.55 0.02 250 / 0.25); }
+    &[data-sky="drizzle"], &[data-sky="rain"] { --sky: oklch(0.45 0.09 245 / 0.35); }
+    &[data-sky="snow"] { background: linear-gradient(100deg, oklch(0.6 0.05 235 / 0.3), transparent 75%); }
+    &[data-sky="storm"] { --sky: oklch(0.4 0.1 290 / 0.4); }
+    &[data-night]:is([data-sky="clear"], [data-sky="partly"]) { --sky: oklch(0.4 0.1 275 / 0.4); }
+  }
+
+  > span { position: absolute; display: block; }
+
+  /* rays turning around the icon at the left */
+  .sun {
+    --ray: oklch(0.8 0.16 80 / 0.35);
+    top: 50%;
+    left: 3.25rem;
+    width: 56rem;
+    aspect-ratio: 1;
+    margin: -28rem 0 0 -28rem;
+    background: repeating-conic-gradient(var(--ray) 0deg, transparent 8deg 22deg, var(--ray) 30deg);
+    mask: radial-gradient(closest-side, black 5%, transparent 75%);
+    animation: weather-turn 240s linear infinite;
+    .dark & { --ray: oklch(0.8 0.15 80 / 0.2); }
+  }
+  .star {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: oklch(0.95 0.03 260);
+    animation: weather-twinkle 4s ease-in-out infinite;
+  }
+  .cloud {
+    left: 0;
+    height: 90px;
+    border-radius: 50%;
+    background: var(--cloud);
+    filter: blur(22px);
+    animation: weather-drift 70s linear infinite;
+  }
+  .mist {
+    left: -25%;
+    width: 150%;
+    height: 26%;
+    background: linear-gradient(90deg, transparent, var(--cloud) 30%, transparent 50%, var(--cloud) 75%, transparent);
+    filter: blur(10px);
+    animation: weather-sway 20s ease-in-out infinite alternate;
+  }
+  /* each is as tall as the panel with its drop at the top, so 100% is always the way down */
+  .drop, .flake { top: 0; height: 100%; animation: weather-fall 1s linear infinite; }
+  .drop {
+    width: 1.5px;
+    background: linear-gradient(transparent, var(--drop)) top / 100% var(--length) no-repeat;
+  }
+  .flake::before {
+    content: "";
+    display: block;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: var(--flake);
+    box-shadow: 0 0 3px oklch(0.6 0.08 240 / 0.5);
+    animation: weather-flutter 5s ease-in-out infinite alternate;
+  }
+  /* soft, and seconds apart: quick bright flashing can cause seizures */
+  .flash {
+    inset: 0;
+    background: radial-gradient(circle at 25% 0%, oklch(0.95 0.05 285 / 0.75), transparent 65%);
+    opacity: 0;
+    animation: weather-flash 14s linear infinite;
+    .dark & { background: radial-gradient(circle at 25% 0%, oklch(0.9 0.08 285 / 0.4), transparent 65%); }
+  }
+}
+
+@keyframes weather-turn { to { transform: rotate(1turn); } }
+@keyframes weather-twinkle { 50% { opacity: 0.15; } }
+@keyframes weather-drift { from { transform: translateX(-360px); } to { transform: translateX(82rem); } }
+@keyframes weather-sway { from { transform: translateX(-8%); } to { transform: translateX(8%); } }
+@keyframes weather-fall { from { transform: translateY(-26px); } to { transform: translateY(100%); } }
+@keyframes weather-flutter { from { transform: translateX(0); } to { transform: translateX(var(--sway)); } }
+@keyframes weather-flash { 0%, 90%, 100% { opacity: 0; } 92% { opacity: 1; } 97% { opacity: 0.2; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-scene span { animation: none; }
+  .weather-scene :is(.drop, .flake, .cloud) { display: none; }
+}

@@ -137,6 +137,8 @@ cd frontend && npm install && npm run dev                          # the admin p
 npm run dev:public                                                 # the public page, on :7410
 ```
 
+To see the weather panel in other weather, add `?weather=snow` to the public page's address: `clear`, `partly`, `overcast`, `fog`, `drizzle`, `rain`, `snow` or `storm`, with `-night` for after dark, or a WMO code such as `75` for heavy snow. This only works in development.
+
 To install apps straight from their project folders, with the data they already have there:
 
 ```sh
@@ -149,4 +151,4 @@ Checks: `ruff check` in the root, `pytest` in `backend`, and `npm run lint` and 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The weather comes from [Open-Meteo](https://open-meteo.com/) and its icons are [Meteocons](https://github.com/basmilius/weather-icons) by Bas Milius (MIT).
