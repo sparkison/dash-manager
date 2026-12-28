@@ -54,9 +54,11 @@ export function AppCard({ app, busy, manager }: { app: ManagedApp; busy: boolean
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">{app.name}</h2>
             <Badge variant={state.variant}>{state.label}</Badge>
+            <Badge variant="outline" className="tabular-nums" title="Installed version">
+              {app.version}
+            </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            {app.version} ·{" "}
             <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
               port {app.port}
             </a>

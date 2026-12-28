@@ -84,7 +84,12 @@ function DashboardCard({ app }: { app: Dashboard }) {
           ))}
         </span>
       )}
-      <Status app={app} />
+      <span className="mt-auto flex items-center justify-between gap-3">
+        <Status app={app} />
+        <span className="truncate text-xs text-muted-foreground tabular-nums" title={`Version ${app.version}`}>
+          {app.version}
+        </span>
+      </span>
     </a>
   )
 }
@@ -94,7 +99,7 @@ function Status({ app }: { app: Dashboard }) {
   return (
     <span
       className={cn(
-        "mt-auto flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-xs font-medium",
+        "flex shrink-0 items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium",
         app.online
           ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
           : "bg-red-500/15 text-red-800 dark:text-red-300",
