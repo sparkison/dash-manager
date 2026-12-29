@@ -27,7 +27,7 @@ def test_public_port_has_no_controls():
 
 def test_everything_on_the_admin_port_needs_the_password(admin):
     open_paths = {"/api/session", "/api/health", "/api/dashboards", "/api/dashboards/{app_id}/icon",
-                  "/api/weather", "/{path:path}"}
+                  "/api/weather", "/api/calendar", "/{path:path}"}
     for route in main.admin.routes:
         if route.path in open_paths or not route.path.startswith("/api/"):
             continue

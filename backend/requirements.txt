@@ -1,4 +1,6 @@
 fastapi==0.168.*
 uvicorn[standard]==0.40.*
 httpx==0.29.*
+icalendar==7.3.*
+recurring-ical-events==3.10.*
 uv==0.13.*

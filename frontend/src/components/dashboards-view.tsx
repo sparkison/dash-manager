@@ -1,5 +1,6 @@
 import { ArrowUpRight, CircleAlert, Info, X } from "lucide-react"
 
+import { CalendarCard } from "@/components/calendar-card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WeatherCard } from "@/components/weather-card"
@@ -33,6 +34,7 @@ export function DashboardsView() {
       ) : (
         <p className="p-12 text-center text-muted-foreground">No dashboards are running yet.</p>
       )}
+      <CalendarCard />
       {/* side by side, or full width when there's only one */}
       <div className="flex flex-col items-start gap-6 *:w-full lg:flex-row lg:*:min-w-0 lg:*:flex-1">
         <Notices apps={data} />

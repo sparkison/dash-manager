@@ -7,6 +7,7 @@ Runs several self-hosted dashboards in one Docker container. It installs them fr
 - **Configure:** port, password (none, shared or its own) and each app's own settings.
 - **Arrange:** drag the apps on the admin page into the order you want them on the dashboards page. You can give the page your own name there too.
 - **At a glance:** a few numbers from each app, what needs attention, what happened lately, and the weather. An app that's down shows its last numbers and when they're from.
+- **Calendar** (optional)**:** everyone's events together, by week or month, from Google Calendar, iCloud, Outlook or any other calendar with an iCal link. You can add events of your own too.
 - **Keep running:** an app that stops by itself is restarted. Each has its log on the admin page.
 
 ## Screenshots
@@ -23,7 +24,7 @@ The numbers are made up.
 
 | Port | What it's for |
 |---|---|
-| `7400` | The dashboards, with their numbers and notices, and the weather. Nothing can be changed here. |
+| `7400` | The dashboards, with their numbers and notices, the weather and the calendar. Nothing can be changed here. |
 | `7401` | Admin: installing, updating, passwords and logs. Always asks for `ADMIN_PASSWORD`. |
 
 **Only ever point a tunnel at `7400`.** The admin port turns away requests that come through Cloudflare, but don't rely on that alone. The links go to the server's address at home, so they don't open from elsewhere. That address and the apps' names are visible to anyone who can open the page; put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front to keep it to yourself.
@@ -48,6 +49,24 @@ Each app has a setting for this on the admin page:
 - **Hidden**
 
 Being away is recognised by the headers Cloudflare adds. Another kind of tunnel or proxy doesn't add them, so there everyone counts as being at home. The weather is shown to everyone, but the town's name only at home.
+
+## Calendar
+
+Link a calendar on the admin page, and it shows up on the dashboards page. Give each person's its own name and color. An appointment that's in several of them is shown once, with everyone's name.
+
+| From | Where to find the link |
+|---|---|
+| Google Calendar | On a computer: Settings, the calendar's name on the left under **Settings for my calendars**, **Integrate calendar**, then **Secret address in iCal format** |
+| iCloud | Share the calendar as a **Public Calendar** and copy its link |
+| Outlook.com | Settings, Calendar, Shared calendars, **Publish a calendar**, then the ICS link |
+
+- **Events of your own:** **Add event** on the dashboards page opens the form on the admin page, so it needs the admin password. They can repeat, and be someone's or the whole household's. They're kept in dash-manager only, and aren't added to Google or any other calendar.
+- **Looking around:** the arrows and the month and year menus go from 3 years back to 5 years ahead.
+- **The link is a key:** whoever has it can read that calendar. It's kept in dash-manager's database, and isn't sent to a browser or written to the log. If it ever gets out, reset it in the calendar's own settings and paste the new one.
+- **Who sees it:** only at home, unless you choose **Everywhere** or **Off** on the admin page. Everywhere leaves out locations.
+- **In each browser** someone's calendar can be left out, or the whole thing hidden.
+- **New events take a while:** links are read every 15 minutes, but Google can take hours to put a change in them.
+- **Left out:** Google Tasks, which aren't in the link, and invitations you declined, where that can be told. Events marked private only say "Busy".
 
 ## Run it
 

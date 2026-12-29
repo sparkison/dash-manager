@@ -11,9 +11,7 @@ import { Button } from "@/components/ui/button"
 import { useSession } from "@/hooks/use-data"
 import { useSharedTheme } from "@/hooks/use-shared-theme"
 import { api } from "@/lib/api"
-
-/** In development each page has its own server: see vite.config.ts */
-const devUrl = (port: number) => (import.meta.env.DEV ? `http://${location.hostname}:${port}` : undefined)
+import { adminUrl, publicUrl } from "@/lib/urls"
 
 /** The same page on both ports: the server says whether this is the admin one. */
 export default function App() {
@@ -27,7 +25,8 @@ export default function App() {
       qc.setQueryData(["session"], s)
     },
   })
-  const publicUrl = session?.admin ? (devUrl(7410) ?? session.public_url) : undefined
+  const toPublic = publicUrl(session)
+  const toAdmin = adminUrl(session)
   // nothing until it's known, instead of the usual name for a moment
   const name = session || error ? session?.title || "Dashboards" : ""
   const title = session?.admin ? `${name} admin` : name
@@ -43,9 +42,9 @@ export default function App() {
             <img src="/favicon.svg" alt="" className="size-7" /> <span className="truncate">{name}</span>
             {session?.admin && <Badge variant="secondary">Admin</Badge>}
           </div>
-          {publicUrl && (
+          {toPublic && (
             <Button variant="ghost" size="sm" asChild>
-              <a href={publicUrl}>
+              <a href={toPublic}>
                 <LayoutDashboard /> View dashboards
               </a>
             </Button>
@@ -55,9 +54,9 @@ export default function App() {
               <LogOut /> Log out
             </Button>
           )}
-          {session?.admin_url && (
+          {toAdmin && (
             <Button variant="ghost" size="sm" asChild>
-              <a href={devUrl(7411) ?? session.admin_url}>
+              <a href={toAdmin}>
                 <Settings2 /> Manage
               </a>
             </Button>

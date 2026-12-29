@@ -38,6 +38,41 @@ export type Weather = {
   wet_ahead: number
 }
 export type Share = "home" | "everywhere" | "nobody"
+export type CalendarColor = "blue" | "green" | "purple" | "orange" | "pink" | "teal" | "red" | "yellow"
+export type LinkedCalendar = { id: string; name: string; color: CalendarColor }
+export type CalendarEvent = {
+  /** Only for one that was added here, and only at home: it can be changed on the admin page */
+  id: string | null
+  title: string
+  /** Empty away from home */
+  location: string
+  /** A day ("2026-12-28") when it's all day, else a time in UTC. The end isn't part of it. */
+  start: string
+  end: string
+  all_day: boolean
+  /** Everyone's it is in */
+  calendars: string[]
+}
+/** `years`: the first and last there are events for */
+export type Calendar = { calendars: LinkedCalendar[]; years: [number, number]; events: CalendarEvent[] }
+export type Repeat = "never" | "day" | "week" | "2weeks" | "month" | "year"
+/** An event as it was filled in: days, or times on the clock in `timezone` */
+export type AddedEvent = {
+  id: string
+  title: string
+  location: string
+  all_day: boolean
+  start: string
+  /** When it's all day, this day is part of it */
+  end: string
+  timezone: string
+  repeat: Repeat
+  until: string | null
+  /** Empty for the household */
+  calendars: string[]
+}
+/** For the admin page. The link itself stays on the server. */
+export type CalendarDetails = LinkedCalendar & { host: string; at: number | null; error: string | null }
 export type AppSetting = {
   key: string
   label: string
@@ -76,6 +111,9 @@ export type Manager = {
   title?: string
   lan_host: string
   place: Place | null
+  calendars?: CalendarDetails[]
+  calendar_share?: Share
+  events?: AddedEvent[]
   has_shared_password: boolean
   checked_at: number | null
   owners: string[]
@@ -113,6 +151,16 @@ export const api = {
   logOut: () => request<Session>("session", "DELETE"),
   dashboards: () => request<Dashboard[]>("dashboards"),
   weather: () => request<Weather | null>("weather"),
+  /** The days from `start` up to `end` */
+  calendar: (start: string, end: string) => request<Calendar | null>(`calendar?start=${start}&end=${end}`),
+  saveEvent: ({ id, ...e }: Omit<AddedEvent, "id"> & { id: string | null }) =>
+    id ? request(`events/${id}`, "PUT", e) : request("events", "POST", e),
+  removeEvent: (id: string) => request(`events/${id}`, "DELETE"),
+  /** An empty link keeps the one it has */
+  saveCalendar: ({ id, ...c }: { id: string | null; name: string; color: CalendarColor; url: string }) =>
+    id ? request(`calendars/${id}`, "PUT", c) : request("calendars", "POST", c),
+  removeCalendar: (id: string) => request(`calendars/${id}`, "DELETE"),
+  shareCalendar: (share: Share) => request("calendar-share", "PUT", { share }),
   places: (q: string) => request<Place[]>(`places?q=${encodeURIComponent(q)}`),
   setPlace: (place: Place | null) => (place ? request("place", "PUT", place) : request("place", "DELETE")),
   manager: () => request<Manager>("manager"),

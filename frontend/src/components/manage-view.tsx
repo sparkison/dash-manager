@@ -6,6 +6,7 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { AppCard } from "@/components/app-card"
+import { CalendarsCard } from "@/components/calendars-card"
 import { PlaceCard } from "@/components/place-card"
 import { SettingsCard } from "@/components/settings-card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -50,6 +51,7 @@ export function ManageView() {
         <div className="flex flex-col gap-6">
           <InstallCard busy={busy} owners={data.owners} />
           <PlaceCard place={data.place} />
+          <CalendarsCard manager={data} />
         </div>
         {/* keyed, so the fields follow what was saved */}
         <SettingsCard key={`${data.title} ${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />

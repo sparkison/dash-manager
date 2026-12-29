@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS apps (
   share         TEXT NOT NULL DEFAULT 'home',    -- who sees its summary: 'home' | 'everywhere' | 'nobody'
   summary       TEXT                             -- JSON, the last one it gave; see summaries.py
 );
+-- What was last read from the linked calendars, each time of a repeating event on its own; see calendars.py
+CREATE TABLE IF NOT EXISTS calendar_events (
+  calendar_id TEXT NOT NULL,
+  uid         TEXT NOT NULL,
+  title       TEXT NOT NULL,
+  location    TEXT NOT NULL,
+  start       TEXT NOT NULL,                     -- a day, or a time in UTC
+  end         TEXT NOT NULL,
+  all_day     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS calendar_events_start ON calendar_events (start);
 """
 JSON_COLUMNS = {"manifest", "options", "latest", "pending", "summary"}
 # Not in the first version
@@ -59,6 +70,20 @@ class Database:
     def set_setting(self, key: str, value: Any) -> None:
         self.query("INSERT INTO settings (key, value) VALUES (?, ?) "
                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, json.dumps(value)))
+
+    def replace_events(self, calendar_id: str, events: list[dict]) -> None:
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                self._conn.execute("DELETE FROM calendar_events WHERE calendar_id = ?", (calendar_id,))
+                self._conn.executemany(
+                    "INSERT INTO calendar_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(calendar_id, *(e[k] for k in ("uid", "title", "location", "start", "end", "all_day")))
+                     for e in events])
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
 
     # --- apps ----------------------------------------------------------------------
     def apps(self) -> list[dict]:

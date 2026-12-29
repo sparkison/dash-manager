@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { api } from "@/lib/api"
@@ -6,6 +6,9 @@ import { api } from "@/lib/api"
 export const useSession = () => useQuery({ queryKey: ["session"], queryFn: api.session })
 export const useDashboards = () => useQuery({ queryKey: ["dashboards"], queryFn: api.dashboards, refetchInterval: 15_000 })
 export const useWeather = () => useQuery({ queryKey: ["weather"], queryFn: api.weather, refetchInterval: 5 * 60_000 })
+/** The days from `start` up to `end`. What was shown before stays until they're in. */
+export const useCalendar = (start: string, end: string) =>
+  useQuery({ queryKey: ["calendar", start, end], queryFn: () => api.calendar(start, end), refetchInterval: 60_000, placeholderData: keepPreviousData })
 /** Asks more often while something is happening. */
 export const useManager = () =>
   useQuery({

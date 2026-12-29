@@ -5,6 +5,8 @@ import contextlib
 import logging
 import signal
 import tempfile
+import zoneinfo
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -14,9 +16,9 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import bundles, config, releases, weather
+from . import bundles, calendars, config, releases, weather
 from .auth import COOKIE, MAX_AGE, Auth
 from .db import Database
 from .manager import Busy, Manager, ManagerError, clean_options
@@ -36,6 +38,7 @@ auth = Auth(db)
 manager = Manager(db, config.DATA_DIR)
 summaries = Summaries(manager)
 forecasts = weather.Weather(db)
+agenda = calendars.Calendars(db)
 
 public = FastAPI(title="Dashboards", docs_url=None, redoc_url=None, openapi_url=None)
 admin = FastAPI(title="dash-manager", docs_url=None, redoc_url=None, openapi_url=None)
@@ -91,6 +94,14 @@ def current_weather(request: Request) -> dict | None:
     return {**now, "place": None if through_tunnel(request) else place["name"]} if now and place else None
 
 
+def calendar(request: Request, start: date, end: date) -> dict | None:
+    """The days from `start` up to `end`. Nothing without a calendar, or for someone it isn't shown to."""
+    low, high = calendars.years()
+    if not 0 < (end - start).days <= 100 or not low - 1 <= start.year <= end.year <= high + 1:
+        raise HTTPException(422, "Ask for at most 100 days, within the years there are")
+    return agenda.shown(through_tunnel(request), start, end)
+
+
 def icon(app_id: str) -> FileResponse:
     app = found(app_id)
     # an SVG can hold scripts, which this keeps from running if it's opened by itself
@@ -108,6 +119,7 @@ for server in (public, admin):
     server.get("/api/dashboards")(dashboards)
     server.get("/api/dashboards/{app_id}/icon")(icon)
     server.get("/api/weather")(current_weather)
+    server.get("/api/calendar")(calendar)
     server.get("/api/health")(health)
 
 
@@ -143,8 +155,9 @@ async def manager_error(request: Request, error: ManagerError):
     return JSONResponse({"detail": str(error)}, 409 if isinstance(error, Busy) else 422)
 
 
+@admin.exception_handler(calendars.CalendarError)
 @admin.exception_handler(releases.ReleaseError)
-async def release_error(request: Request, error: releases.ReleaseError):
+async def release_error(request: Request, error: Exception):
     return JSONResponse({"detail": str(error)}, 422)
 
 
@@ -212,6 +225,9 @@ def overview():
         "title": db.get_setting("title") or "",
         "lan_host": db.get_setting("lan_host") or "",
         "place": db.get_setting("place"),
+        "calendars": agenda.details(),
+        "calendar_share": agenda.share(),
+        "events": sorted(agenda.added(), key=lambda e: e["start"]),
         "has_shared_password": bool(db.get_setting("shared_password")),
         "checked_at": db.get_setting("checked_at"),
         "owners": sorted(config.ALLOWED_OWNERS),
@@ -374,6 +390,101 @@ async def remove_place():
     return {"ok": True}
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40, pattern=r"^[^\x00-\x1f]*$")]
+Link = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+class CalendarIn(BaseModel):
+    name: Name
+    color: Literal["blue", "green", "purple", "orange", "pink", "teal", "red", "yellow"]
+    url: Link = ""  # an empty one keeps the link it has
+
+
+@admin.post("/api/calendars", dependencies=ADMIN)
+async def add_calendar(body: CalendarIn):
+    await agenda.add(body.name, body.color, body.url)
+    return {"ok": True}
+
+
+@admin.put("/api/calendars/{calendar_id}", dependencies=ADMIN)
+async def change_calendar(calendar_id: str, body: CalendarIn):
+    if not await agenda.change(calendar_id, body.name, body.color, body.url or None):
+        raise HTTPException(404, "That calendar isn’t linked anymore")
+    return {"ok": True}
+
+
+@admin.delete("/api/calendars/{calendar_id}", dependencies=ADMIN)
+async def remove_calendar(calendar_id: str):
+    agenda.remove(calendar_id)
+    return {"ok": True}
+
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300, pattern=r"^[^\x00-\x1f]*$")]
+
+
+class EventIn(BaseModel):
+    title: Annotated[Text, Field(min_length=1)]
+    location: Text = ""
+    all_day: bool
+    start: str  # "2026-12-30" when it's all day, else "2026-12-30T18:30", as on a clock there
+    end: str  # when it's all day, this day is part of it
+    timezone: Annotated[str, Field(max_length=100)]
+    repeat: Literal["never", "day", "week", "2weeks", "month", "year"] = "never"
+    until: date | None = None
+    calendars: Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=20)] = []
+
+    @model_validator(mode="after")
+    def makes_sense(self):
+        try:
+            zoneinfo.ZoneInfo(self.timezone)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError) as e:
+            raise ValueError("that time zone isn’t known") from e
+        shape = "%Y-%m-%d" if self.all_day else "%Y-%m-%dT%H:%M"
+        try:
+            start, end = (datetime.strptime(v, shape) for v in (self.start, self.end))  # noqa: DTZ007
+        except ValueError as e:
+            raise ValueError("the start and end have to be dates") from e
+        self.start, self.end = start.strftime(shape), end.strftime(shape)
+        if not 1970 <= start.year <= end.year <= 2200:
+            raise ValueError("the year is out of range")
+        if end < start:
+            raise ValueError("it can’t end before it starts")
+        if self.repeat == "never":
+            self.until = None
+        if self.until and self.until < start.date():
+            raise ValueError("it can’t stop repeating before it starts")
+        return self
+
+
+@admin.post("/api/events", dependencies=ADMIN)
+async def add_event(body: EventIn):
+    agenda.save_event(None, body.model_dump(mode="json"))
+    return {"ok": True}
+
+
+@admin.put("/api/events/{event_id}", dependencies=ADMIN)
+async def change_event(event_id: str, body: EventIn):
+    if not agenda.save_event(event_id, body.model_dump(mode="json")):
+        raise HTTPException(404, "That event isn’t there anymore")
+    return {"ok": True}
+
+
+@admin.delete("/api/events/{event_id}", dependencies=ADMIN)
+async def remove_event(event_id: str):
+    agenda.remove_event(event_id)
+    return {"ok": True}
+
+
+class CalendarShareIn(BaseModel):
+    share: Literal["home", "everywhere", "nobody"]
+
+
+@admin.put("/api/calendar-share", dependencies=ADMIN)
+async def share_calendar(body: CalendarShareIn):
+    db.set_setting("calendar_share", body.share)
+    return {"ok": True}
+
+
 # --- frontend --------------------------------------------------------------------------
 async def spa(path: str):
     if path.startswith("api/"):
@@ -413,7 +524,8 @@ async def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop)
     await manager.open()
-    jobs = [asyncio.create_task(job) for job in (manager.keep_checking(), summaries.run(), forecasts.run())]
+    jobs = [asyncio.create_task(job) for job in (manager.keep_checking(), summaries.run(), forecasts.run(),
+                                              agenda.run())]
     log.info("Dashboards on port %s, admin on port %s", config.PORT, config.ADMIN_PORT)
     try:
         await asyncio.gather(*(s.serve() for s in servers))
