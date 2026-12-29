@@ -5,6 +5,7 @@ import { CircleAlert, FileUp, Loader2, RefreshCw } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { AccessCard } from "@/components/access-card"
 import { AppCard } from "@/components/app-card"
 import { CalendarsCard } from "@/components/calendars-card"
 import { PlaceCard } from "@/components/place-card"
@@ -54,7 +55,10 @@ export function ManageView() {
           <CalendarsCard manager={data} />
         </div>
         {/* keyed, so the fields follow what was saved */}
-        <SettingsCard key={`${data.title} ${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
+        <div className="flex flex-col gap-6">
+          <SettingsCard key={`${data.title} ${data.lan_host} ${data.has_shared_password}`} manager={data} busy={busy} />
+          {data.access && <AccessCard key={`${data.access.team} ${data.access.audience}`} access={data.access} />}
+        </div>
       </div>
     </div>
   )

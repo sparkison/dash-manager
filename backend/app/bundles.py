@@ -55,6 +55,7 @@ class Manifest(BaseModel):
     ]
     health: Annotated[str, Field(pattern=r"^/")] = "/api/health"
     private: bool = False  # whether it knows PRIVATE, which locks viewing too
+    relative: bool = False  # whether its page works under a path, like /jarvis/, and not only at the top of an address
     settings: list[Setting] = []
     backup_exclude: list[str] = []  # names in the data folder too big to copy before each update
 

@@ -14,13 +14,15 @@ from urllib.parse import urlsplit
 import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.requests import HTTPConnection
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import bundles, calendars, config, releases, weather
+from . import access, bundles, calendars, config, releases, weather
 from .auth import COOKIE, MAX_AGE, Auth
 from .db import Database
+from .gateway import Gateway, paths
 from .manager import Busy, Manager, ManagerError, clean_options
 from .summaries import Summaries
 
@@ -39,6 +41,7 @@ manager = Manager(db, config.DATA_DIR)
 summaries = Summaries(manager)
 forecasts = weather.Weather(db)
 agenda = calendars.Calendars(db)
+login = access.Access(db)
 
 public = FastAPI(title="Dashboards", docs_url=None, redoc_url=None, openapi_url=None)
 admin = FastAPI(title="dash-manager", docs_url=None, redoc_url=None, openapi_url=None)
@@ -53,9 +56,13 @@ def found(app_id: str) -> dict:
     return app
 
 
-def through_tunnel(request: Request) -> bool:
+def through_tunnel(request: HTTPConnection) -> bool:
     """Cloudflare adds these to everything it passes on, and a visitor can't take them out."""
     return "cf-ray" in request.headers or "cf-connecting-ip" in request.headers
+
+
+gateway = Gateway(public, apps=db.apps, password=manager.password, away=through_tunnel, login=login,
+                  running=lambda app_id: manager.runner(app_id).started_at is not None)
 
 
 def title() -> str:
@@ -67,11 +74,21 @@ def home_url(request: Request, port: int) -> str:
     return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
 
+def app_url(request: Request, app: dict, path: str) -> str | None:
+    """Where an app opens for this visitor, if it does. Ones that don't know about paths have only their own port."""
+    if through_tunnel(request):
+        return f"/{path}/" if gateway.opens(app, away=True) else None
+    return f"{home_url(request, config.PORT)}/{path}/" if app["manifest"].get("relative") else home_url(
+        request, app["port"])
+
+
 def dashboards(request: Request) -> list[dict]:
-    """Names, whether they're up, and their address at home. An app's summary only for those it's shared with."""
+    """Names, whether they're up, and an address that works where the visitor is, if there is one. An app's summary
+    only for those it's shared with."""
     away = through_tunnel(request)
-    result = []
-    for a in db.apps():
+    apps, result = db.apps(), []
+    where = paths(apps)
+    for a in apps:
         if not a["enabled"]:
             continue
         shown = a["share"] == "everywhere" or (a["share"] == "home" and not away)
@@ -82,7 +99,8 @@ def dashboards(request: Request) -> list[dict]:
                             "text": f"{a['latest']['version']} is available"})
         result.append({
             "id": a["id"], "name": a["manifest"]["name"], "description": a["manifest"]["description"],
-            "version": a["version"], "online": manager.runner(a["id"]).healthy, "url": home_url(request, a["port"]),
+            "version": a["version"], "online": manager.runner(a["id"]).healthy,
+            "url": app_url(request, a, where[a["id"]]),
             "as_of": summary["at"], "stats": summary["stats"], "notices": notices, "recent": summary["recent"],
         })
     return result
@@ -155,6 +173,7 @@ async def manager_error(request: Request, error: ManagerError):
     return JSONResponse({"detail": str(error)}, 409 if isinstance(error, Busy) else 422)
 
 
+@admin.exception_handler(access.AccessError)
 @admin.exception_handler(calendars.CalendarError)
 @admin.exception_handler(releases.ReleaseError)
 async def release_error(request: Request, error: Exception):
@@ -198,7 +217,7 @@ def log_out(request: Request, response: Response):
 
 
 # --- admin: apps -----------------------------------------------------------------------
-def app_details(app: dict) -> dict:
+def app_details(app: dict, url: str) -> dict:
     runner, manifest = manager.runner(app["id"]), app["manifest"]
     latest = app["latest"]
     return {
@@ -208,6 +227,7 @@ def app_details(app: dict) -> dict:
         "update": latest if latest and latest["version"] != app["version"] else None,
         "password_mode": app["password_mode"], "has_password": bool(app["password"]),
         "private": app["private"], "share": app["share"], "can_be_private": manifest["private"],
+        "url": url,
         "settings": [
             # secrets don't go back to the browser, only whether there is one
             {**s, "value": "" if s["type"] == "password" else app["options"].get(s["key"], s["default"]),
@@ -218,9 +238,12 @@ def app_details(app: dict) -> dict:
 
 
 @admin.get("/api/manager", dependencies=ADMIN)
-def overview():
+def overview(request: Request):
+    apps = db.apps()
+    where = paths(apps)
     return {
-        "apps": [app_details(a) for a in db.apps()],
+        "apps": [app_details(a, app_url(request, a, where[a["id"]])) for a in apps],
+        "access": login.settings,
         "job": manager.job,
         "title": db.get_setting("title") or "",
         "lan_host": db.get_setting("lan_host") or "",
@@ -335,6 +358,19 @@ class OrderIn(BaseModel):
 def set_order(body: OrderIn):
     installed = {a["id"] for a in db.apps()}
     db.set_setting("order", [i for i in dict.fromkeys(body.ids) if i in installed])
+    return {"ok": True}
+
+
+class AccessIn(BaseModel):
+    # "smiths" or its whole address
+    team: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=(
+        r"(?i)^((https://)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.cloudflareaccess\.com/?)?)?$"))]
+    audience: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^([0-9a-f]{64})?$")]
+
+
+@admin.put("/api/access", dependencies=ADMIN)
+async def save_access(body: AccessIn):
+    await login.save(body.team.lower().removeprefix("https://").split(".")[0], body.audience)
     return {"ok": True}
 
 
@@ -513,8 +549,8 @@ class Server(uvicorn.Server):
 async def main() -> None:
     servers = [
         Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning",  # noqa: S104
-                              timeout_graceful_shutdown=3))
-        for app, port in ((public, config.PORT), (admin, config.ADMIN_PORT))
+                              timeout_graceful_shutdown=3, ws_per_message_deflate=False))
+        for app, port in ((gateway, config.PORT), (admin, config.ADMIN_PORT))
     ]
 
     def stop() -> None:

@@ -24,12 +24,12 @@ The numbers are made up.
 
 | Port | What it's for |
 |---|---|
-| `7400` | The dashboards, with their numbers and notices, the weather and the calendar. Nothing can be changed here. |
+| `7400` | The dashboards, with their numbers and notices, the weather and the calendar. The apps open here too, under their own paths. |
 | `7401` | Admin: installing, updating, passwords and logs. Always asks for `ADMIN_PASSWORD`. |
 
-**Only ever point a tunnel at `7400`.** The admin port turns away requests that come through Cloudflare, but don't rely on that alone. The links go to the server's address at home, so they don't open from elsewhere. That address and the apps' names are visible to anyone who can open the page; put [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/) in front to keep it to yourself.
+**Only ever point a tunnel at `7400`.** The admin port turns away requests that come through Cloudflare, but don't rely on that alone, and the apps' own ports don't check anything. Through a tunnel, `7400` shows the apps' names and whether they're up, and nothing opens until you've [set up a login](#opening-the-apps-away-from-home).
 
-The apps have 7200 to 7399 to themselves. By default:
+Each app opens at `http://<your-server>:7400/<name>/`, such as `/jarvis/`. Its own port works too, at home. The apps have 7200 to 7399 to themselves. By default:
 
 | App | Port |
 |---|---|
@@ -107,7 +107,19 @@ Add this under `services` in `docker-compose.yml`, with `CF_TOKEN` in `.env`:
     restart: unless-stopped
 ```
 
-In Cloudflare, point the hostname at `http://localhost:7400`. The container's name doesn't work there, because dash-manager uses the server's own network. Don't add a hostname for `7401` or for an app's port.
+In Cloudflare, point the hostname at `http://localhost:7400`. The container's name doesn't work there, because dash-manager uses the server's own network. Never add a hostname for `7401`.
+
+### Opening the apps away from home
+
+Every app opens under the dashboards' own address, such as `https://home.example.com/jarvis/`, so the tunnel needs no more hostnames. dash-manager only allows that for people who logged in with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/), and checks that login itself on every request:
+
+1. Give every app a password for making changes, in its settings on the admin page. Without one, it only opens at home.
+2. In Cloudflare's Zero Trust, add **One-time PIN** as an identity provider, if it isn't there.
+3. Create a self-hosted Access application for the dashboards' hostname, with an **Allow** policy for the email addresses that may come in.
+4. Copy that application's **Application Audience (AUD) Tag**, and enter it with your team name on the admin page, under **Away from home**.
+5. Open the address in a private window. It has to show Cloudflare's login.
+
+From then on, anything that comes through the tunnel without that login is refused, the dashboards page included. After that it's safe to share the apps' numbers and the calendar **Everywhere**.
 
 ## Moving an app here
 
@@ -154,13 +166,15 @@ Start from [dashboard-template](https://github.com/sparkison/dashboard-template)
    | `health` | Address that answers when it's up. Default `/api/health`. |
    | `backup_exclude` | Names in its data folder too big to copy before each update |
 
+   Set `"relative": true` when the page works under a path, like `/jarvis/`. That takes relative links everywhere: `base: "./"` in its Vite config, and `api/…` instead of `/api/…`. Without it, the app only opens at home, on its own port.
+
 2. **A bundle** on each release: a file ending in `-bundle.tar.gz` with `dash-app.json`, `requirements.txt`, `app/` and `static/`. Jarvis's `scripts/bundle.sh` and the `release` job in its workflow make one whenever a version tag is pushed. The version in the bundle has to match the tag.
 
 3. **`/api/summary`** (optional), for the dashboards page. Every list can be left out:
 
    ```json
    {
-     "stats": [{ "label": "November", "value": "$412" }],
+     "stats": [{ "label": "November", "value": "$412", "hidden": true }],
      "notices": [{ "id": "3-missing", "level": "info", "text": "Water: November isn’t entered yet" }],
      "recent": [{ "at": 1798480000, "text": "Gas for November: $61" }]
    }

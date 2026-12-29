@@ -84,7 +84,7 @@ def main() -> None:
         if state["job"]["error"]:
             sys.exit(f"  {state['job']['error']}")
         app = next(a for a in state["apps"] if a["id"] == app_id)
-        print(f"  Running at http://localhost:{app['port']}")
+        print(f"  Running at {app['url']}")
 
 
 if __name__ == "__main__":

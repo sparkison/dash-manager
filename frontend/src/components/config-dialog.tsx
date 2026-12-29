@@ -71,6 +71,7 @@ export function ConfigDialog({ app, manager, busy, onClose }: { app: ManagedApp;
                 <SelectItem value="own">Its own password</SelectItem>
               </SelectContent>
             </Select>
+            {mode === "none" && <p className="text-sm text-muted-foreground">Without one, it only opens at home.</p>}
             {mode === "own" && (
               <Input
                 type="password"

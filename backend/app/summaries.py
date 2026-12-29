@@ -17,6 +17,7 @@ Text = Annotated[str, Field(max_length=300)]
 class Stat(BaseModel):
     label: Annotated[str, Field(max_length=80)]
     value: Annotated[str, Field(max_length=80)]
+    hidden: bool = False  # shown as dots until someone selects it. It still reaches the browser
 
 
 class Notice(BaseModel):

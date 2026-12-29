@@ -256,7 +256,8 @@ def test_collects_summaries(data, make_bundle, caplog):
         assert await collect() is None  # an app without one
         file.write_text('{"stats": [{"label": "Plants", "value": "3"}], "more": 1}')
         kept = await collect()
-        assert kept["stats"] == [{"label": "Plants", "value": "3"}] and kept["notices"] == [] and kept["at"]
+        assert kept["stats"] == [{"label": "Plants", "value": "3", "hidden": False}]
+        assert kept["notices"] == [] and kept["at"]
         await collector.collect()  # not due yet
         for wrong in ('{"stats": [{"label": 3}]}', "nonsense", '{"stats": [{"label": 3}]}'):
             file.write_text(wrong)

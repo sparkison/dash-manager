@@ -27,7 +27,6 @@ export function AppCard({ app, busy, manager }: { app: ManagedApp; busy: boolean
   const waiting = busy || control.isPending || update.isPending
   const state = STATES[app.state]
   const drag = useSortable({ id: app.id })
-  const url = `http://${manager.lan_host || location.hostname}:${app.port}`
 
   return (
     <Card
@@ -59,7 +58,7 @@ export function AppCard({ app, busy, manager }: { app: ManagedApp; busy: boolean
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+            <a href={app.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
               port {app.port}
             </a>
             {!app.repo && " · installed from a file"}

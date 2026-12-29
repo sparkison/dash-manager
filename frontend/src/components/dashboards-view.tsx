@@ -1,4 +1,5 @@
-import { ArrowUpRight, CircleAlert, Info, X } from "lucide-react"
+import { ArrowUpRight, CircleAlert, Eye, EyeOff, Info, X } from "lucide-react"
+import { useState } from "react"
 
 import { CalendarCard } from "@/components/calendar-card"
 import { Button } from "@/components/ui/button"
@@ -6,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { WeatherCard } from "@/components/weather-card"
 import { useDashboards } from "@/hooks/use-data"
 import { useDismissed } from "@/hooks/use-dismissed"
-import { type Dashboard, iconUrl } from "@/lib/api"
+import { type Dashboard, iconUrl, type Stat } from "@/lib/api"
 import { ago } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -40,18 +41,20 @@ export function DashboardsView() {
         <Notices apps={data} />
         <RecentList apps={data} />
       </div>
-      {data.length > 0 && <p className="text-sm text-muted-foreground">Dashboards open only on the home network.</p>}
+      {data.some((d) => !d.url) && (
+        <p className="text-sm text-muted-foreground">{data.some((d) => d.url) ? "Those without an arrow open" : "Dashboards open"} only on the home network.</p>
+      )}
     </div>
   )
 }
 
 function DashboardCard({ app }: { app: Dashboard }) {
   return (
-    <a
-      href={app.url}
-      target="_blank"
-      rel="noopener"
-      className="group relative isolate flex h-full flex-col gap-5 overflow-hidden rounded-xl border bg-card p-5 shadow-sm transition-[border-color,box-shadow,translate] duration-200 outline-none hover:border-ring hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50 motion-safe:hover:-translate-y-0.5"
+    <div
+      className={cn(
+        "group relative isolate flex h-full flex-col gap-5 overflow-hidden rounded-xl border bg-card p-5 shadow-sm transition-[border-color,box-shadow,translate] duration-200 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
+        app.url && "hover:border-ring hover:shadow-lg motion-safe:hover:-translate-y-0.5",
+      )}
     >
       {/* the logo again, blurred into a glow, so every app brings its own color */}
       <img
@@ -69,20 +72,22 @@ function DashboardCard({ app }: { app: Dashboard }) {
           className="size-16 shrink-0 drop-shadow-md transition-transform duration-200 motion-safe:group-hover:scale-105"
         />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex items-center gap-1 text-lg leading-snug font-semibold">
-            {app.name}
-            <ArrowUpRight className="size-4 text-muted-foreground transition-colors group-hover:text-foreground" />
-          </span>
+          {/* the link covers the whole card, except for what's lifted above it */}
+          {app.url ? (
+            <a href={app.url} target="_blank" rel="noopener" className="flex items-center gap-1 text-lg leading-snug font-semibold outline-none after:absolute after:inset-0">
+              {app.name}
+              <ArrowUpRight className="size-4 text-muted-foreground transition-colors group-hover:text-foreground" />
+            </a>
+          ) : (
+            <span className="text-lg leading-snug font-semibold">{app.name}</span>
+          )}
           <span className="text-sm text-muted-foreground">{app.description}</span>
         </span>
       </span>
       {app.stats.length > 0 && (
-        <span className={cn("grid grid-cols-2 gap-x-4 gap-y-3 border-t border-foreground/10 pt-4", !app.online && "opacity-60")}>
+        <span className={cn("flex gap-x-4 gap-y-3 border-t border-foreground/10 pt-4", app.stats.length > 4 && "flex-wrap", !app.online && "opacity-60")}>
           {app.stats.map((s) => (
-            <span key={s.label} className="flex min-w-0 flex-col">
-              <span className="truncate text-xs text-muted-foreground">{s.label}</span>
-              <span className="text-lg leading-snug font-semibold break-words">{s.value}</span>
-            </span>
+            <StatValue key={s.label} stat={s} />
           ))}
         </span>
       )}
@@ -92,7 +97,34 @@ function DashboardCard({ app }: { app: Dashboard }) {
           {app.version}
         </span>
       </span>
-    </a>
+    </div>
+  )
+}
+
+function StatValue({ stat }: { stat: Stat }) {
+  const [shown, setShown] = useState(false)
+  const Icon = shown ? EyeOff : Eye
+  const className = "flex min-w-0 flex-auto flex-col text-left"
+  const value = "truncate text-lg leading-snug font-semibold lg:text-base xl:text-lg"
+  if (!stat.hidden)
+    return (
+      <span className={className} title={`${stat.label}: ${stat.value}`}>
+        <span className="truncate text-xs text-muted-foreground">{stat.label}</span>
+        <span className={value}>{stat.value}</span>
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      aria-label={shown ? `${stat.label}: ${stat.value}. Hide` : `Show ${stat.label}`}
+      onClick={() => setShown(!shown)}
+      className={cn(className, "relative z-10 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50")}
+    >
+      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+        <span className="truncate">{stat.label}</span> <Icon className="size-3 shrink-0" />
+      </span>
+      <span className={value}>{shown ? stat.value : "••••"}</span>
+    </button>
   )
 }
 

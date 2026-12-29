@@ -9,16 +9,20 @@ export type Session = {
   public_url?: string
 }
 export type Notice = { id: string; level: "info" | "warning"; text: string }
+/** A hidden one is shown as dots until it’s selected. Apps from before that leave it out. */
+export type Stat = { label: string; value: string; hidden?: boolean }
+
 export type Dashboard = {
   id: string
   name: string
   description: string
   version: string
   online: boolean
-  url: string
+  /** Null when it has no address that works where this visitor is */
+  url: string | null
   /** When the app last gave its summary, in seconds. Null without one, or when it isn't shared with this visitor. */
   as_of: number | null
-  stats: { label: string; value: string }[]
+  stats: Stat[]
   notices: Notice[]
   recent: { at: number; text: string }[]
 }
@@ -101,9 +105,12 @@ export type ManagedApp = {
   private: boolean
   can_be_private: boolean
   share: Share
+  /** Where it opens at home */
+  url: string
   settings: AppSetting[]
 }
 export type Job = { id: string; app: string | null; title: string; step: string; running: boolean; error: string | null }
+export type Access = { team: string; audience: string }
 export type Manager = {
   apps: ManagedApp[]
   job: Job | null
@@ -115,6 +122,8 @@ export type Manager = {
   calendar_share?: Share
   events?: AddedEvent[]
   has_shared_password: boolean
+  /** Cloudflare’s login. Both empty without it */
+  access?: Access
   checked_at: number | null
   owners: string[]
 }
@@ -173,5 +182,6 @@ export const api = {
   setOrder: (ids: string[]) => request("order", "PUT", { ids }),
   log: (id: string) => request<{ lines: string[] }>(`apps/${id}/log`),
   checkUpdates: () => request<{ problems: string[] }>("updates/check", "POST"),
+  saveAccess: (a: Access) => request("access", "PUT", a),
   saveSettings: (s: { title: string; lan_host: string; shared_password: string | null }) => request("settings", "PUT", s),
 }
