@@ -1,7 +1,7 @@
 import { closestCenter, DndContext, type DragEndEvent, KeyboardSensor, type Modifier, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { useQueryClient } from "@tanstack/react-query"
-import { CircleAlert, FileUp, Loader2, RefreshCw } from "lucide-react"
+import { CircleAlert, FileUp, Link2, Loader2, RefreshCw } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -9,6 +9,8 @@ import { AccessCard } from "@/components/access-card"
 import { AppCard } from "@/components/app-card"
 import { CalendarsCard } from "@/components/calendars-card"
 import { PlaceCard } from "@/components/place-card"
+import { ServiceCard } from "@/components/service-card"
+import { ServiceDialog } from "@/components/service-dialog"
 import { SettingsCard } from "@/components/settings-card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -38,7 +40,7 @@ export function ManageView() {
       {data.job && <JobStatus key={data.job.id} job={data.job} />}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-lg font-semibold">Apps</h1>
+          <h1 className="text-lg font-semibold">Apps and services</h1>
           {data.apps.some((a) => a.repo) && (
             <Button variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate(undefined)}>
               <RefreshCw className={check.isPending ? "animate-spin" : ""} /> Check for updates
@@ -46,11 +48,12 @@ export function ManageView() {
           )}
         </div>
         <AppList manager={data} busy={busy} />
-        {!data.apps.length && <p className="text-muted-foreground">Nothing is installed yet. Add the first app below.</p>}
+        {!data.apps.length && !data.services?.length && <p className="text-muted-foreground">Nothing is here yet. Add the first app or service below.</p>}
       </section>
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div className="flex flex-col gap-6">
           <InstallCard busy={busy} owners={data.owners} />
+          <LinkServiceCard />
           <PlaceCard place={data.place} />
           <CalendarsCard manager={data} />
         </div>
@@ -72,15 +75,16 @@ function AppList({ manager, busy }: { manager: Manager; busy: boolean }) {
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  const ids = manager.apps.map((a) => a.id)
+  const services = manager.services ?? []
+  const all = [...manager.apps, ...services].map((i) => i.id)
+  const ids = manager.order ?? all
 
   const drop = async ({ active, over }: DragEndEvent) => {
     const [from, to] = [ids.indexOf(String(active.id)), ids.indexOf(String(over?.id))]
     if (from < 0 || to < 0 || from === to) return
     const next = arrayMove(ids, from, to)
     // shown right away; a refresh that's already on its way would still have the old order
-    const place = (a: { id: string }) => next.indexOf(a.id)
-    qc.setQueryData<Manager>(["manager"], (m) => m && { ...m, apps: m.apps.toSorted((a, b) => place(a) - place(b)) })
+    qc.setQueryData<Manager>(["manager"], (m) => m && { ...m, order: next })
     await qc.cancelQueries({ queryKey: ["manager"] }, { revert: false })
     save.mutate(next)
   }
@@ -88,9 +92,12 @@ function AppList({ manager, busy }: { manager: Manager; busy: boolean }) {
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} onDragEnd={drop}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        {manager.apps.map((app) => (
-          <AppCard key={app.id} app={app} busy={busy} manager={manager} />
-        ))}
+        {ids.map((id) => {
+          const app = manager.apps.find((a) => a.id === id)
+          if (app) return <AppCard key={id} app={app} busy={busy} manager={manager} />
+          const service = services.find((s) => s.id === id)
+          return service && <ServiceCard key={id} service={service} movable={all.length > 1} />
+        })}
       </SortableContext>
     </DndContext>
   )
@@ -114,6 +121,24 @@ function JobStatus({ job }: { job: Job }) {
         )}
       </AlertDescription>
     </Alert>
+  )
+}
+
+function LinkServiceCard() {
+  const [open, setOpen] = useState(false)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Link a service</CardTitle>
+        <CardDescription>Give something that already runs elsewhere a card of its own. Mealie and Audiobookshelf show numbers too.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button variant="outline" onClick={() => setOpen(true)}>
+          <Link2 /> Link a service
+        </Button>
+      </CardContent>
+      {open && <ServiceDialog service={null} onClose={() => setOpen(false)} />}
+    </Card>
   )
 }
 

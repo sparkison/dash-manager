@@ -1,3 +1,7 @@
+import { toast } from "sonner"
+
+import type { CardWidth } from "@/lib/layout"
+
 export type Session = {
   admin: boolean
   authenticated: boolean
@@ -17,6 +21,9 @@ export type Dashboard = {
   name: string
   description: string
   version: string
+  width?: CardWidth
+  /** Changes along with its logo */
+  icon?: string
   online: boolean
   /** Null when it has no address that works where this visitor is */
   url: string | null
@@ -107,12 +114,43 @@ export type ManagedApp = {
   share: Share
   /** Where it opens at home */
   url: string
+  icon?: string
+  /** Whether its logo was uploaded */
+  custom_icon?: boolean
   settings: AppSetting[]
 }
+export type ServiceKind = "link" | "mealie" | "audiobookshelf"
+/** Something that runs elsewhere. Its key stays on the server. */
+export type Service = {
+  id: string
+  kind: ServiceKind
+  name: string
+  description: string
+  /** What its card opens */
+  url: string
+  /** Where dash-manager reads it, often the same */
+  address: string
+  has_key: boolean
+  share: Share
+  online: boolean
+  at: number | null
+  error: string | null
+  version: string
+  icon?: string
+  /** Whether its logo was uploaded */
+  custom_icon?: boolean
+}
+/** An empty key keeps the one it has */
+export type ServiceFields = Pick<Service, "kind" | "name" | "description" | "url" | "address" | "share"> & { key: string }
 export type Job = { id: string; app: string | null; title: string; step: string; running: boolean; error: string | null }
 export type Access = { team: string; audience: string }
 export type Manager = {
   apps: ManagedApp[]
+  services?: Service[]
+  /** The ids of both, as they are on the dashboards page */
+  order?: string[]
+  /** How wide their cards are, for those where it was chosen */
+  widths?: Record<string, CardWidth>
   job: Job | null
   /** Empty for the usual one */
   title?: string
@@ -152,7 +190,7 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   return data as T
 }
 
-export const iconUrl = (app: { id: string; version: string }) => `/api/dashboards/${app.id}/icon?v=${encodeURIComponent(app.version)}`
+export const iconUrl = (app: { id: string; version: string; icon?: string }) => `/api/dashboards/${app.id}/icon?v=${encodeURIComponent(`${app.version} ${app.icon ?? ""}`.trim())}`
 
 export const api = {
   session: () => request<Session>("session"),
@@ -170,6 +208,15 @@ export const api = {
     id ? request(`calendars/${id}`, "PUT", c) : request("calendars", "POST", c),
   removeCalendar: (id: string) => request(`calendars/${id}`, "DELETE"),
   shareCalendar: (share: Share) => request("calendar-share", "PUT", { share }),
+  /** A new one gets its logo after it's there */
+  saveService: async ({ id, logo, ...s }: ServiceFields & { id: string | null; logo: Blob | null }) => {
+    if (id) return request(`services/${id}`, "PUT", s)
+    const added = await request<{ id: string }>("services", "POST", s)
+    if (logo) await api.setIcon({ id: added.id, logo }).catch((e: Error) => toast.error(`It’s linked, but its logo wasn’t saved: ${e.message}`))
+  },
+  /** Null goes back to its own */
+  setIcon: ({ id, logo }: { id: string; logo: Blob | null }) => (logo ? request(`icons/${id}`, "PUT", logo) : request(`icons/${id}`, "DELETE")),
+  removeService: (id: string) => request(`services/${id}`, "DELETE"),
   places: (q: string) => request<Place[]>(`places?q=${encodeURIComponent(q)}`),
   setPlace: (place: Place | null) => (place ? request("place", "PUT", place) : request("place", "DELETE")),
   manager: () => request<Manager>("manager"),
@@ -180,6 +227,7 @@ export const api = {
   configure: ({ id, config }: { id: string; config: AppConfig }) => request(`apps/${id}`, "PUT", config),
   uninstall: (id: string) => request(`apps/${id}`, "DELETE"),
   setOrder: (ids: string[]) => request("order", "PUT", { ids }),
+  setWidth: ({ id, width }: { id: string; width: CardWidth }) => request(`widths/${id}`, "PUT", { width }),
   log: (id: string) => request<{ lines: string[] }>(`apps/${id}/log`),
   checkUpdates: () => request<{ problems: string[] }>("updates/check", "POST"),
   saveAccess: (a: Access) => request("access", "PUT", a),

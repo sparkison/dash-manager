@@ -1,5 +1,5 @@
 import { ArrowUpRight, CircleAlert, Eye, EyeOff, Info, X } from "lucide-react"
-import { useState } from "react"
+import { type CSSProperties, useState } from "react"
 
 import { CalendarCard } from "@/components/calendar-card"
 import { Button } from "@/components/ui/button"
@@ -9,6 +9,7 @@ import { useDashboards } from "@/hooks/use-data"
 import { useDismissed } from "@/hooks/use-dismissed"
 import { type Dashboard, iconUrl, type Stat } from "@/lib/api"
 import { ago } from "@/lib/format"
+import { spans } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 
 /** The public page: the weather, every dashboard with a link that works at home, and what's up with them. */
@@ -21,13 +22,19 @@ export function DashboardsView() {
       </p>
     )
   if (!data) return <Skeleton className="h-32 rounded-xl" />
+  const widths = data.map((d) => d.width ?? "normal")
+  const [wide, narrow] = [spans(widths), spans(widths, true)]
   return (
     <div className="flex flex-col gap-6">
       <WeatherCard />
       {data.length ? (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {data.map((d) => (
-            <li key={d.id}>
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+          {data.map((d, i) => (
+            <li
+              key={d.id}
+              className="min-w-0 sm:[grid-column:span_var(--narrow)] lg:[grid-column:span_var(--wide)]"
+              style={{ "--narrow": narrow[i], "--wide": wide[i] } as CSSProperties}
+            >
               <DashboardCard app={d} />
             </li>
           ))}
@@ -69,7 +76,7 @@ function DashboardCard({ app }: { app: Dashboard }) {
         <img
           src={iconUrl(app)}
           alt=""
-          className="size-16 shrink-0 drop-shadow-md transition-transform duration-200 motion-safe:group-hover:scale-105"
+          className="size-16 shrink-0 rounded-[22%] object-cover drop-shadow-md transition-transform duration-200 motion-safe:group-hover:scale-105"
         />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           {/* the link covers the whole card, except for what's lifted above it */}
@@ -93,9 +100,11 @@ function DashboardCard({ app }: { app: Dashboard }) {
       )}
       <span className="mt-auto flex items-center justify-between gap-3">
         <Status app={app} />
-        <span className="truncate text-xs text-muted-foreground tabular-nums" title={`Version ${app.version}`}>
-          {app.version}
-        </span>
+        {app.version && (
+          <span className="truncate text-xs text-muted-foreground tabular-nums" title={`Version ${app.version}`}>
+            {app.version}
+          </span>
+        )}
       </span>
     </div>
   )
@@ -105,10 +114,12 @@ function StatValue({ stat }: { stat: Stat }) {
   const [shown, setShown] = useState(false)
   const Icon = shown ? EyeOff : Eye
   const className = "flex min-w-0 flex-auto flex-col text-left"
+  // a long one, like tonight's dinner, gives way before the short ones do
+  const style = { flexShrink: stat.value.length > 16 ? 1000 : 1 }
   const value = "truncate text-lg leading-snug font-semibold lg:text-base xl:text-lg"
   if (!stat.hidden)
     return (
-      <span className={className} title={`${stat.label}: ${stat.value}`}>
+      <span className={className} style={style} title={`${stat.label}: ${stat.value}`}>
         <span className="truncate text-xs text-muted-foreground">{stat.label}</span>
         <span className={value}>{stat.value}</span>
       </span>
@@ -118,6 +129,7 @@ function StatValue({ stat }: { stat: Stat }) {
       type="button"
       aria-label={shown ? `${stat.label}: ${stat.value}. Hide` : `Show ${stat.label}`}
       onClick={() => setShown(!shown)}
+      style={style}
       className={cn(className, "relative z-10 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50")}
     >
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -190,7 +202,7 @@ function RecentList({ apps }: { apps: Dashboard[] }) {
       <ul className="divide-y">
         {recent.map((r) => (
           <li key={r.key} className="flex items-center gap-3 px-5 py-2 text-sm">
-            <img src={iconUrl(r.app)} alt={r.app.name} className="size-5 shrink-0" />
+            <img src={iconUrl(r.app)} alt={r.app.name} className="size-5 shrink-0 rounded-[22%] object-cover" />
             <span className="min-w-0 flex-1 break-words">{r.text}</span>
             <time dateTime={new Date(r.at * 1000).toISOString()} className="shrink-0 text-xs text-muted-foreground">
               {ago(r.at)}

@@ -1,17 +1,14 @@
-import { useSortable } from "@dnd-kit/sortable"
-import { CSS } from "@dnd-kit/utilities"
 import { useQuery } from "@tanstack/react-query"
-import { CircleArrowUp, GripVertical, Play, RotateCw, ScrollText, Settings2, Square } from "lucide-react"
+import { CircleArrowUp, Play, RotateCw, ScrollText, Settings2, Square } from "lucide-react"
 import { useState } from "react"
 
 import { ConfigDialog } from "@/components/config-dialog"
+import { SortableCard } from "@/components/sortable-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useChange } from "@/hooks/use-data"
 import { api, iconUrl, type ManagedApp, type Manager } from "@/lib/api"
-import { cn } from "@/lib/utils"
 
 const STATES = {
   running: { label: "Running", variant: "secondary" },
@@ -26,29 +23,11 @@ export function AppCard({ app, busy, manager }: { app: ManagedApp; busy: boolean
   const update = useChange(api.update)
   const waiting = busy || control.isPending || update.isPending
   const state = STATES[app.state]
-  const drag = useSortable({ id: app.id })
 
   return (
-    <Card
-      ref={drag.setNodeRef}
-      style={{ transform: CSS.Translate.toString(drag.transform), transition: drag.transition }}
-      className={cn(drag.isDragging && "relative z-10 shadow-lg ring-2 ring-ring")}
-    >
-      <CardContent className="flex flex-wrap items-center gap-4">
-        {manager.apps.length > 1 && (
-          <Button
-            ref={drag.setActivatorNodeRef}
-            variant="ghost"
-            size="icon-sm"
-            className="-mx-2 cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-            {...drag.attributes}
-            {...drag.listeners}
-            aria-label={`Move ${app.name}`}
-          >
-            <GripVertical />
-          </Button>
-        )}
-        <img src={iconUrl(app)} alt="" className="size-10" />
+    <>
+      <SortableCard id={app.id} name={app.name} movable={manager.apps.length + (manager.services?.length ?? 0) > 1}>
+        <img src={iconUrl(app)} alt="" className="size-10 rounded-[22%] object-cover" />
         <div className="flex min-w-48 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-semibold">{app.name}</h2>
@@ -92,10 +71,10 @@ export function AppCard({ app, busy, manager }: { app: ManagedApp; busy: boolean
             <Settings2 /> Settings
           </Button>
         </div>
-      </CardContent>
+      </SortableCard>
       {open === "settings" && <ConfigDialog app={app} busy={busy} manager={manager} onClose={() => setOpen(null)} />}
       {open === "log" && <LogDialog app={app} onClose={() => setOpen(null)} />}
-    </Card>
+    </>
   )
 }
 

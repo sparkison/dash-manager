@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from . import access, bundles, calendars, config, releases, weather
+from . import access, bundles, calendars, config, icons, releases, services, weather
 from .auth import COOKIE, MAX_AGE, Auth
 from .db import Database
 from .gateway import Gateway, paths
@@ -42,6 +42,8 @@ summaries = Summaries(manager)
 forecasts = weather.Weather(db)
 agenda = calendars.Calendars(db)
 login = access.Access(db)
+linked = services.Services(db, config.DATA_DIR / "service-icons")
+uploaded = icons.Icons(config.DATA_DIR / "icons")
 
 public = FastAPI(title="Dashboards", docs_url=None, redoc_url=None, openapi_url=None)
 admin = FastAPI(title="dash-manager", docs_url=None, redoc_url=None, openapi_url=None)
@@ -100,10 +102,34 @@ def dashboards(request: Request) -> list[dict]:
         result.append({
             "id": a["id"], "name": a["manifest"]["name"], "description": a["manifest"]["description"],
             "version": a["version"], "online": manager.runner(a["id"]).healthy,
-            "url": app_url(request, a, where[a["id"]]),
+            "icon": icon_mark(a["id"]), "url": app_url(request, a, where[a["id"]]),
             "as_of": summary["at"], "stats": summary["stats"], "notices": notices, "recent": summary["recent"],
         })
-    return result
+    result += [service_card(s, away) for s in linked.all()]
+    widths = db.get_setting("widths", {})
+    return in_order([{**card, "width": widths.get(card["id"], "normal")} for card in result])
+
+
+def in_order(items: list[dict]) -> list[dict]:
+    """Apps and services, as they were put on the admin page, then the newer ones."""
+    place = {item_id: i for i, item_id in enumerate(db.get_setting("order", []))}
+    return sorted(items, key=lambda i: place.get(i["id"], len(place)))
+
+
+def service_card(service: dict, away: bool) -> dict:
+    """Away from home, only an address that works there, and like the apps only behind a login."""
+    state = linked.state(service["id"])
+    shown = service["share"] == "everywhere" or (service["share"] == "home" and not away)
+    summary = (shown and state["summary"]) or {"stats": [], "recent": []}
+    opens = not away or (login.on and not services.only_at_home(service["url"]))
+    return {
+        "id": service["id"], "name": service["name"],
+        "description": service["description"] or services.KINDS[service["kind"]][1],
+        "version": state["version"], "online": state["online"], "icon": icon_mark(service["id"]),
+        "url": service["url"] if opens else None,
+        "as_of": state["at"] if shown else None, "stats": summary["stats"],
+        "notices": linked.notices(service) if shown else [], "recent": summary["recent"],
+    }
 
 
 def current_weather(request: Request) -> dict | None:
@@ -120,13 +146,29 @@ def calendar(request: Request, start: date, end: date) -> dict | None:
     return agenda.shown(through_tunnel(request), start, end)
 
 
-def icon(app_id: str) -> FileResponse:
-    app = found(app_id)
+def icon(app_id: str) -> Response:
     # an SVG can hold scripts, which this keeps from running if it's opened by itself
-    return FileResponse(manager.code(app) / app["manifest"]["icon"], headers={
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=3600",
-    })
+    headers = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+               "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}
+    service = linked.one(app_id)
+    app = None if service else found(app_id)
+    if custom := uploaded.find(app_id):
+        return FileResponse(custom[0], media_type=custom[1], headers=headers)
+    if service:
+        media_type, data = linked.icon(service)
+        return Response(data, media_type=media_type, headers=headers)
+    return FileResponse(manager.code(app) / app["manifest"]["icon"],
+                        headers={**headers, "Cache-Control": "public, max-age=3600"})
+
+
+def icon_mark(item_id: str) -> str:
+    """Changes along with its logo, so a page that's already open shows the new one."""
+    custom = uploaded.find(item_id)
+    file = custom[0] if custom else linked.icon_file(item_id)
+    try:
+        return str(file.stat().st_mtime_ns) if file else ""
+    except FileNotFoundError:  # replaced this very moment
+        return ""
 
 
 def health() -> dict:
@@ -175,7 +217,9 @@ async def manager_error(request: Request, error: ManagerError):
 
 @admin.exception_handler(access.AccessError)
 @admin.exception_handler(calendars.CalendarError)
+@admin.exception_handler(icons.IconError)
 @admin.exception_handler(releases.ReleaseError)
+@admin.exception_handler(services.ServiceError)
 async def release_error(request: Request, error: Exception):
     return JSONResponse({"detail": str(error)}, 422)
 
@@ -227,7 +271,7 @@ def app_details(app: dict, url: str) -> dict:
         "update": latest if latest and latest["version"] != app["version"] else None,
         "password_mode": app["password_mode"], "has_password": bool(app["password"]),
         "private": app["private"], "share": app["share"], "can_be_private": manifest["private"],
-        "url": url,
+        "url": url, "icon": icon_mark(app["id"]), "custom_icon": bool(uploaded.find(app["id"])),
         "settings": [
             # secrets don't go back to the browser, only whether there is one
             {**s, "value": "" if s["type"] == "password" else app["options"].get(s["key"], s["default"]),
@@ -243,6 +287,10 @@ def overview(request: Request):
     where = paths(apps)
     return {
         "apps": [app_details(a, app_url(request, a, where[a["id"]])) for a in apps],
+        "services": [{**s, "icon": icon_mark(s["id"]), "custom_icon": bool(uploaded.find(s["id"]))}
+                     for s in linked.details()],
+        "order": [i["id"] for i in in_order([*apps, *linked.all()])],
+        "widths": db.get_setting("widths", {}),
         "access": login.settings,
         "job": manager.job,
         "title": db.get_setting("title") or "",
@@ -356,8 +404,21 @@ class OrderIn(BaseModel):
 
 @admin.put("/api/order", dependencies=ADMIN)
 def set_order(body: OrderIn):
-    installed = {a["id"] for a in db.apps()}
+    installed = {i["id"] for i in [*db.apps(), *linked.all()]}
     db.set_setting("order", [i for i in dict.fromkeys(body.ids) if i in installed])
+    return {"ok": True}
+
+
+class WidthIn(BaseModel):
+    width: Literal["normal", "half", "wide", "full"]
+
+
+@admin.put("/api/widths/{item_id}", dependencies=ADMIN)
+async def set_width(item_id: str, body: WidthIn):
+    """How much of a row its card gets, before the row is filled up."""
+    if not linked.one(item_id):
+        found(item_id)
+    db.set_setting("widths", {**db.get_setting("widths", {}), item_id: body.width})
     return {"ok": True}
 
 
@@ -511,6 +572,59 @@ async def remove_event(event_id: str):
     return {"ok": True}
 
 
+class ServiceIn(BaseModel):
+    kind: Literal["link", "mealie", "audiobookshelf"]  # stays what it was when it's changed
+    name: Name
+    description: Annotated[Text, Field(max_length=80)] = ""
+    url: Link  # what its card opens
+    address: Link = ""  # where it's read from, when that's another one
+    # an empty one keeps the key it has
+    key: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000, pattern=r"^[\x21-\x7e]*$")] = ""
+    share: Literal["home", "everywhere", "nobody"] = "home"
+
+
+@admin.post("/api/services", dependencies=ADMIN)
+async def add_service(body: ServiceIn):
+    return {"id": await linked.save(None, body.model_dump())}
+
+
+@admin.put("/api/services/{service_id}", dependencies=ADMIN)
+async def change_service(service_id: str, body: ServiceIn):
+    if not await linked.save(service_id, body.model_dump()):
+        raise HTTPException(404, "That service isn’t linked anymore")
+    return {"ok": True}
+
+
+@admin.delete("/api/services/{service_id}", dependencies=ADMIN)
+async def remove_service(service_id: str):
+    if linked.one(service_id):
+        linked.remove(service_id)
+        uploaded.remove(service_id)
+        db.set_setting("widths", {k: v for k, v in db.get_setting("widths", {}).items() if k != service_id})
+    return {"ok": True}
+
+
+@admin.put("/api/icons/{item_id}", dependencies=ADMIN)
+async def upload_icon(item_id: str, request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > icons.MAX_SIZE:
+            raise HTTPException(413, "That picture is over 1 MB")
+    if not linked.one(item_id):
+        found(item_id)
+    uploaded.save(item_id, bytes(data))
+    return {"ok": True}
+
+
+@admin.delete("/api/icons/{item_id}", dependencies=ADMIN)
+async def remove_icon(item_id: str):
+    if not linked.one(item_id):
+        found(item_id)
+    uploaded.remove(item_id)
+    return {"ok": True}
+
+
 class CalendarShareIn(BaseModel):
     share: Literal["home", "everywhere", "nobody"]
 
@@ -561,7 +675,7 @@ async def main() -> None:
         asyncio.get_running_loop().add_signal_handler(sig, stop)
     await manager.open()
     jobs = [asyncio.create_task(job) for job in (manager.keep_checking(), summaries.run(), forecasts.run(),
-                                              agenda.run())]
+                                              agenda.run(), linked.run())]
     log.info("Dashboards on port %s, admin on port %s", config.PORT, config.ADMIN_PORT)
     try:
         await asyncio.gather(*(s.serve() for s in servers))

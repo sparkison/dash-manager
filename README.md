@@ -50,6 +50,26 @@ Each app has a setting for this on the admin page:
 
 Being away is recognised by the headers Cloudflare adds. Another kind of tunnel or proxy doesn't add them, so there everyone counts as being at home. The weather is shown to everyone, but the town's name only at home.
 
+## Arranging the cards
+
+On the admin page, drag the apps and services into the order you want, and choose how wide each card is: normal (three in a row), half a row, two thirds or a full row. Each row is then stretched to fill the page, so there's never a gap. On a tablet there are at most two in a row, and on a phone one.
+
+## Services that run elsewhere
+
+Things you already run, such as Mealie, can have a card between the apps. **Link a service** on the admin page:
+
+| Kind | What its card shows | Key |
+|---|---|---|
+| **Mealie** | Today's meals, how much is left to buy, recipes, and new recipes under "Lately" | An API token, from your profile in Mealie |
+| **Audiobookshelf** | Who's listening, time listened in the past 7 days, books and podcasts, and what was played lately | An API key that acts for an admin account |
+| **Just a link** | Whether it's online | None |
+
+- **Two addresses:** the one its card opens, and if you like another one that dash-manager reads. With a public address for the first and a home address for the second, the numbers don't depend on the internet.
+- **Away from home** a card opens only once there's [a login](#opening-the-apps-away-from-home), and only with a public address. The service's own login still applies. Its numbers follow the same choice as [an app's](#who-sees-the-numbers).
+- **The key** is kept in dash-manager's database, and isn't sent to a browser or written to the log. Services are only read, every minute.
+- **The logo** is the one the service gives browsers. To use your own, upload a picture in its **Settings**, or in an app's.
+- **Another kind** is one function in [`services.py`](backend/app/services.py) that turns the service's answers into the same summary the apps give.
+
 ## Calendar
 
 Link a calendar on the admin page, and it shows up on the dashboards page. Give each person's its own name and color. An appointment that's in several of them is shown once, with everyone's name.
@@ -135,9 +155,10 @@ Keep the old folder until you've seen everything is there.
 | | |
 |---|---|
 | `apps/<id>/` | Each app's own data. **Back this up**, along with `manager.db`. Uninstalling an app leaves it. |
-| `manager.db` | Which apps are installed, and their settings and passwords |
+| `manager.db` | Which apps are installed, and their settings and passwords. The services' keys and the calendar links too. |
+| `icons/` | Logos you uploaded |
 | `backups/<id>/` | The app's data from before its last three updates |
-| `code/`, `cache/` | Downloaded again if needed |
+| `code/`, `cache/`, `service-icons/` | Downloaded again if needed |
 
 ## Making an app installable
 

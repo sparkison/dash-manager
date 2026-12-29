@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { LogoField } from "@/components/logo-field"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -34,6 +35,7 @@ export function ConfigDialog({ app, manager, busy, onClose }: { app: ManagedApp;
           <DialogTitle>{app.name} settings</DialogTitle>
           <DialogDescription>Saving restarts the app.</DialogDescription>
         </DialogHeader>
+        <LogoField item={app} />
         <form
           id="config"
           className="flex flex-col gap-4"
