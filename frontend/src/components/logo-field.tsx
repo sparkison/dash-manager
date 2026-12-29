@@ -1,4 +1,4 @@
-import { ImageUp, Loader2 } from "lucide-react"
+import { ImageUp, Loader2, type LucideIcon } from "lucide-react"
 import { useEffect, useMemo, useRef } from "react"
 import { toast } from "sonner"
 
@@ -7,10 +7,13 @@ import { useChange } from "@/hooks/use-data"
 import { api, iconUrl } from "@/lib/api"
 import { asLogo } from "@/lib/picture"
 
+/** Stands in for a service's own logo until it's linked, when dash-manager fetches the real one. */
+export type Placeholder = { icon: LucideIcon; color: string }
+
 type Item = { id: string; name: string; version: string; icon?: string; custom_icon?: boolean }
 
 /** The logo of an app or a service, changed right away. One that isn't there yet keeps it in `picked` until it is. */
-export function LogoField({ item, picked, onPick }: { item: Item | null; picked?: Blob | null; onPick?: (logo: Blob | null) => void }) {
+export function LogoField({ item, picked, onPick, placeholder }: { item: Item | null; picked?: Blob | null; onPick?: (logo: Blob | null) => void; placeholder?: Placeholder }) {
   const file = useRef<HTMLInputElement>(null)
   const change = useChange(api.setIcon, () => toast.success("Logo changed"))
   const preview = useMemo(() => (picked ? URL.createObjectURL(picked) : null), [picked])
@@ -21,6 +24,10 @@ export function LogoField({ item, picked, onPick }: { item: Item | null; picked?
     <div role="group" aria-label="Logo" className="flex items-center gap-3">
       {src ? (
         <img src={src} alt="Logo" className="size-12 rounded-[22%] object-cover" />
+      ) : placeholder ? (
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-[22%] text-white" style={{ backgroundColor: placeholder.color }}>
+          <placeholder.icon className="size-7" aria-hidden />
+        </span>
       ) : (
         <span className="flex size-12 items-center justify-center rounded-[22%] border border-dashed text-muted-foreground">
           <ImageUp className="size-5" />
@@ -49,7 +56,7 @@ export function LogoField({ item, picked, onPick }: { item: Item | null; picked?
             </Button>
           )}
         </div>
-        {!item && !picked && <p className="text-sm text-muted-foreground">Without one, it gets the service’s own logo.</p>}
+        {!item && !picked && <p className="text-sm text-muted-foreground">{placeholder ? "A stand-in: its own logo comes once it’s linked." : "Without one, it gets the service’s own logo."}</p>}
       </div>
     </div>
   )

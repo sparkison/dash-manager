@@ -68,6 +68,7 @@ Things you already run, such as Mealie, can have a card between the apps. **Link
 - **Away from home** a card opens only once there's [a login](#opening-the-apps-away-from-home), and only with a public address. The service's own login still applies. Its numbers follow the same choice as [an app's](#who-sees-the-numbers).
 - **The key** is kept in dash-manager's database, and isn't sent to a browser or written to the log. Services are only read, every minute.
 - **The logo** is the one the service gives browsers. To use your own, upload a picture in its **Settings**, or in an app's.
+- **The color** its card glows in starts as the service's own. Change it in its **Settings**, or in an app's, where it otherwise comes from the logo.
 - **Another kind** is one function in [`services.py`](backend/app/services.py) that turns the service's answers into the same summary the apps give.
 
 ## Calendar

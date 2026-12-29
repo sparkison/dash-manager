@@ -1,8 +1,9 @@
-import { Loader2, Trash2 } from "lucide-react"
+import { ChefHat, Headphones, Loader2, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { LogoField } from "@/components/logo-field"
+import { ColorField } from "@/components/color-field"
+import { LogoField, type Placeholder } from "@/components/logo-field"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -11,13 +12,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useChange } from "@/hooks/use-data"
 import { api, type Service, type ServiceFields, type ServiceKind, type Share } from "@/lib/api"
 
-const KINDS: Record<ServiceKind, { label: string; name: string; description: string; url: string; address: string; key?: string }> = {
+const KINDS: Record<ServiceKind, { label: string; name: string; description: string; url: string; address: string; key?: string; logo?: Placeholder }> = {
   mealie: {
     label: "Mealie",
     name: "Mealie",
     description: "Recipes and meal plans",
     url: "https://mealie.example.com",
     address: "http://192.168.1.50:9925",
+    logo: { icon: ChefHat, color: "#e58325" },
     key: "In Mealie, open your profile, then “Manage Your API Tokens”, and make one for dash-manager. Its meal plan and shopping lists are those of your household.",
   },
   audiobookshelf: {
@@ -26,13 +28,14 @@ const KINDS: Record<ServiceKind, { label: string; name: string; description: str
     description: "Audiobooks and podcasts",
     url: "https://books.example.com",
     address: "http://192.168.1.50:13378",
+    logo: { icon: Headphones, color: "#cd9d49" },
     key: "In Audiobookshelf, open Settings, then “API Keys”, and make one that acts for an admin account. Others can’t see who’s listening.",
   },
   link: { label: "Something else, just a link", name: "", description: "What it’s for", url: "https://example.com", address: "http://192.168.1.50:8080" },
 }
 
 /** Links a service, or changes one. It's tried before it's saved. */
-export function ServiceDialog({ service, onClose }: { service: Service | null; onClose: () => void }) {
+export function ServiceDialog({ service, color: saved, onClose }: { service: Service | null; color?: string; onClose: () => void }) {
   const [fields, setFields] = useState<ServiceFields>({
     kind: service?.kind ?? "mealie",
     name: service?.name ?? KINDS.mealie.name,
@@ -43,9 +46,12 @@ export function ServiceDialog({ service, onClose }: { service: Service | null; o
     share: service?.share ?? "home",
   })
   const [logo, setLogo] = useState<Blob | null>(null)
+  // for a new one: undefined follows the kind, null is the logo's
+  const [picked, setPicked] = useState<string | null>()
   const [sure, setSure] = useState(false)
   const set = (change: Partial<ServiceFields>) => setFields((f) => ({ ...f, ...change }))
   const kind = KINDS[fields.kind]
+  const color = picked === undefined ? (kind.logo?.color ?? null) : picked
   const save = useChange(api.saveService, () => {
     toast.success(service ? "Saved" : `${fields.name.trim()} is linked`)
     onClose()
@@ -59,7 +65,7 @@ export function ServiceDialog({ service, onClose }: { service: Service | null; o
           className="contents"
           onSubmit={(e) => {
             e.preventDefault()
-            if (ready) save.mutate({ id: service?.id ?? null, logo, ...fields })
+            if (ready) save.mutate({ id: service?.id ?? null, logo, color, ...fields })
           }}
         >
           <DialogHeader>
@@ -87,7 +93,8 @@ export function ServiceDialog({ service, onClose }: { service: Service | null; o
               </Select>
             </div>
           )}
-          <LogoField item={service} picked={logo} onPick={setLogo} />
+          <LogoField item={service} picked={logo} onPick={setLogo} placeholder={kind.logo} />
+          <ColorField id={service?.id ?? null} value={service ? (saved ?? null) : color} suggested={kind.logo?.color} onPick={setPicked} />
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="service-name">Name</Label>

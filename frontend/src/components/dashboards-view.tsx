@@ -55,23 +55,27 @@ export function DashboardsView() {
   )
 }
 
+const GLOW = "pointer-events-none absolute -top-20 -left-16 -z-10 size-64 max-w-none blur-3xl transition-opacity duration-200"
+
 function DashboardCard({ app }: { app: Dashboard }) {
   return (
     <div
       className={cn(
         "group relative isolate flex h-full flex-col gap-5 overflow-hidden rounded-xl border bg-card p-5 shadow-sm transition-[border-color,box-shadow,translate] duration-200 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
-        app.url && "hover:border-ring hover:shadow-lg motion-safe:hover:-translate-y-0.5",
+        app.url && "hover:border-(--glow) hover:shadow-lg motion-safe:hover:-translate-y-0.5",
       )}
+      style={{ "--glow": (app.online && app.color) || "var(--ring)" } as React.CSSProperties}
     >
-      {/* the logo again, blurred into a glow, so every app brings its own color */}
-      <img
-        src={iconUrl(app)}
-        alt=""
-        className={cn(
-          "pointer-events-none absolute -top-20 -left-16 -z-10 size-64 max-w-none opacity-20 blur-3xl brightness-150 saturate-200 dark:brightness-100 transition-opacity duration-200 group-hover:opacity-35 dark:opacity-25 dark:group-hover:opacity-40",
-          !app.online && "grayscale",
-        )}
-      />
+      {app.color ? (
+        <span aria-hidden className={cn(GLOW, "rounded-full bg-(--glow) opacity-25 group-hover:opacity-40 dark:opacity-30 dark:group-hover:opacity-45", !app.online && "grayscale")} />
+      ) : (
+        // the logo again, blurred, so every app brings its own color
+        <img
+          src={iconUrl(app)}
+          alt=""
+          className={cn(GLOW, "opacity-20 brightness-150 saturate-200 group-hover:opacity-35 dark:opacity-25 dark:brightness-100 dark:group-hover:opacity-40", !app.online && "grayscale")}
+        />
+      )}
       <span className="flex items-center gap-4">
         <img
           src={iconUrl(app)}

@@ -106,8 +106,9 @@ def dashboards(request: Request) -> list[dict]:
             "as_of": summary["at"], "stats": summary["stats"], "notices": notices, "recent": summary["recent"],
         })
     result += [service_card(s, away) for s in linked.all()]
-    widths = db.get_setting("widths", {})
-    return in_order([{**card, "width": widths.get(card["id"], "normal")} for card in result])
+    widths, colors = db.get_setting("widths", {}), db.get_setting("colors", {})
+    return in_order([{**card, "width": widths.get(card["id"], "normal"), "color": colors.get(card["id"])}
+                     for card in result])
 
 
 def in_order(items: list[dict]) -> list[dict]:
@@ -291,6 +292,7 @@ def overview(request: Request):
                      for s in linked.details()],
         "order": [i["id"] for i in in_order([*apps, *linked.all()])],
         "widths": db.get_setting("widths", {}),
+        "colors": db.get_setting("colors", {}),
         "access": login.settings,
         "job": manager.job,
         "title": db.get_setting("title") or "",
@@ -572,6 +574,20 @@ async def remove_event(event_id: str):
     return {"ok": True}
 
 
+class ColorIn(BaseModel):
+    color: Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")] | None  # None is its logo's
+
+
+@admin.put("/api/colors/{item_id}", dependencies=ADMIN)
+async def set_color(item_id: str, body: ColorIn):
+    """What its card glows in."""
+    if not linked.one(item_id):
+        found(item_id)
+    others = {k: v for k, v in db.get_setting("colors", {}).items() if k != item_id}
+    db.set_setting("colors", {**others, item_id: body.color} if body.color else others)
+    return {"ok": True}
+
+
 class ServiceIn(BaseModel):
     kind: Literal["link", "mealie", "audiobookshelf"]  # stays what it was when it's changed
     name: Name
@@ -600,7 +616,8 @@ async def remove_service(service_id: str):
     if linked.one(service_id):
         linked.remove(service_id)
         uploaded.remove(service_id)
-        db.set_setting("widths", {k: v for k, v in db.get_setting("widths", {}).items() if k != service_id})
+        for look in ("widths", "colors"):
+            db.set_setting(look, {k: v for k, v in db.get_setting(look, {}).items() if k != service_id})
     return {"ok": True}
 
 

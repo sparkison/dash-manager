@@ -96,7 +96,7 @@ function AppList({ manager, busy }: { manager: Manager; busy: boolean }) {
           const app = manager.apps.find((a) => a.id === id)
           if (app) return <AppCard key={id} app={app} busy={busy} manager={manager} />
           const service = services.find((s) => s.id === id)
-          return service && <ServiceCard key={id} service={service} movable={all.length > 1} />
+          return service && <ServiceCard key={id} service={service} color={manager.colors?.[service.id]} movable={all.length > 1} />
         })}
       </SortableContext>
     </DndContext>

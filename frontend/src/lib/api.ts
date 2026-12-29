@@ -22,6 +22,8 @@ export type Dashboard = {
   description: string
   version: string
   width?: CardWidth
+  /** What its card glows in, as "#e58325". Null takes it from the logo. */
+  color?: string | null
   /** Changes along with its logo */
   icon?: string
   online: boolean
@@ -151,6 +153,8 @@ export type Manager = {
   order?: string[]
   /** How wide their cards are, for those where it was chosen */
   widths?: Record<string, CardWidth>
+  /** The colors that were chosen for them */
+  colors?: Record<string, string>
   job: Job | null
   /** Empty for the usual one */
   title?: string
@@ -208,11 +212,12 @@ export const api = {
     id ? request(`calendars/${id}`, "PUT", c) : request("calendars", "POST", c),
   removeCalendar: (id: string) => request(`calendars/${id}`, "DELETE"),
   shareCalendar: (share: Share) => request("calendar-share", "PUT", { share }),
-  /** A new one gets its logo after it's there */
-  saveService: async ({ id, logo, ...s }: ServiceFields & { id: string | null; logo: Blob | null }) => {
+  /** A new one gets its logo and color after it's there */
+  saveService: async ({ id, logo, color, ...s }: ServiceFields & { id: string | null; logo: Blob | null; color: string | null }) => {
     if (id) return request(`services/${id}`, "PUT", s)
     const added = await request<{ id: string }>("services", "POST", s)
     if (logo) await api.setIcon({ id: added.id, logo }).catch((e: Error) => toast.error(`It’s linked, but its logo wasn’t saved: ${e.message}`))
+    if (color) await api.setColor({ id: added.id, color }).catch((e: Error) => toast.error(`It’s linked, but its color wasn’t saved: ${e.message}`))
   },
   /** Null goes back to its own */
   setIcon: ({ id, logo }: { id: string; logo: Blob | null }) => (logo ? request(`icons/${id}`, "PUT", logo) : request(`icons/${id}`, "DELETE")),
@@ -227,6 +232,8 @@ export const api = {
   configure: ({ id, config }: { id: string; config: AppConfig }) => request(`apps/${id}`, "PUT", config),
   uninstall: (id: string) => request(`apps/${id}`, "DELETE"),
   setOrder: (ids: string[]) => request("order", "PUT", { ids }),
+  /** Null goes back to its logo's */
+  setColor: ({ id, color }: { id: string; color: string | null }) => request(`colors/${id}`, "PUT", { color }),
   setWidth: ({ id, width }: { id: string; width: CardWidth }) => request(`widths/${id}`, "PUT", { width }),
   log: (id: string) => request<{ lines: string[] }>(`apps/${id}/log`),
   checkUpdates: () => request<{ problems: string[] }>("updates/check", "POST"),

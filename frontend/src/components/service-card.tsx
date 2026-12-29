@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { iconUrl, type Service } from "@/lib/api"
 
 /** A service that runs elsewhere, among the apps on the admin page. */
-export function ServiceCard({ service, movable }: { service: Service; movable: boolean }) {
+export function ServiceCard({ service, color, movable }: { service: Service; color?: string; movable: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -38,7 +38,7 @@ export function ServiceCard({ service, movable }: { service: Service; movable: b
           <Settings2 /> Settings
         </Button>
       </SortableCard>
-      {open && <ServiceDialog service={service} onClose={() => setOpen(false)} />}
+      {open && <ServiceDialog service={service} color={color} onClose={() => setOpen(false)} />}
     </>
   )
 }

@@ -289,6 +289,23 @@ def test_width(admin, server):
     assert admin.get("/api/manager").json()["widths"] == {}
 
 
+def test_color(admin, server):
+    address, _ = server({"/": {}})
+    item = add(admin, "link", address).json()["id"]
+    path = f"/api/colors/{item}"
+    assert cards()[0]["color"] is None
+    assert admin.put(path, json={"color": "#E58325"}).status_code == 200
+    assert cards()[0]["color"] == "#e58325" and admin.get("/api/manager").json()["colors"] == {item: "#e58325"}
+    for wrong in ("red", "#fff", "#e58325;background:url(x)", "#e58325\n"):
+        assert admin.put(path, json={"color": wrong}).status_code == 422
+    assert admin.put("/api/colors/none", json={"color": "#e58325"}).status_code == 404
+    assert admin.put(path, json={"color": None}).status_code == 200
+    assert cards()[0]["color"] is None
+    admin.put(path, json={"color": "#e58325"})
+    admin.delete(f"/api/services/{item}")
+    assert admin.get("/api/manager").json()["colors"] == {}
+
+
 def test_order(admin, server):
     address, _ = server({"/": {}})
     for name in ("One", "Two", "Three"):
