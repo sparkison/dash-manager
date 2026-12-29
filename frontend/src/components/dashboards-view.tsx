@@ -1,4 +1,4 @@
-import { ArrowUpRight, CircleAlert, Eye, EyeOff, Info, X } from "lucide-react"
+import { ArrowUpRight, ChevronDown, CircleAlert, Eye, EyeOff, Info, X } from "lucide-react"
 import { type CSSProperties, useState } from "react"
 
 import { CalendarCard } from "@/components/calendar-card"
@@ -194,26 +194,81 @@ function Notices({ apps }: { apps: Dashboard[] }) {
   )
 }
 
+/** One row for each app, so a busy one doesn't push the others out. */
 function RecentList({ apps }: { apps: Dashboard[] }) {
-  const recent = apps
-    .flatMap((app) => app.recent.map((r, i) => ({ ...r, app, key: `${app.id}:${r.at}:${i}` })))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 8)
-  if (!recent.length) return null
+  const groups = apps
+    .filter((app) => app.recent.length)
+    .map((app) => ({ app, recent: [...app.recent].sort((a, b) => b.at - a.at) }))
+    .sort((a, b) => b.recent[0].at - a.recent[0].at)
+  if (!groups.length) return null
   return (
-    <section aria-label="Lately" className="rounded-xl border bg-card">
+    <section aria-label="Lately" className="overflow-hidden rounded-xl border bg-card">
       <h2 className="px-5 pt-4 pb-2 font-semibold">Lately</h2>
       <ul className="divide-y">
-        {recent.map((r) => (
-          <li key={r.key} className="flex items-center gap-3 px-5 py-2 text-sm">
-            <img src={iconUrl(r.app)} alt={r.app.name} className="size-5 shrink-0 rounded-[22%] object-cover" />
-            <span className="min-w-0 flex-1 break-words">{r.text}</span>
-            <time dateTime={new Date(r.at * 1000).toISOString()} className="shrink-0 text-xs text-muted-foreground">
-              {ago(r.at)}
-            </time>
-          </li>
+        {groups.map(({ app, recent }) => (
+          <RecentGroup key={app.id} app={app} recent={recent} />
         ))}
       </ul>
     </section>
+  )
+}
+
+/** The newest, and the rest once it's selected. */
+function RecentGroup({ app, recent: [newest, ...rest] }: { app: Dashboard; recent: Dashboard["recent"] }) {
+  const [open, setOpen] = useState(false)
+  const row = "flex w-full items-center gap-3 px-5 py-2.5 text-left text-sm"
+  const content = (
+    <>
+      <img src={iconUrl(app)} alt="" className="size-7 shrink-0 rounded-[22%] object-cover" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs text-muted-foreground">{app.name}</span>
+        <span className="block break-words">{newest.text}</span>
+      </span>
+      <When at={newest.at} />
+    </>
+  )
+  if (!rest.length)
+    return (
+      <li className={row}>
+        {content}
+        <span className="w-10 shrink-0" />
+      </li>
+    )
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn(row, "outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset")}
+      >
+        {content}
+        <span className="flex w-10 shrink-0 items-center justify-end gap-1 text-xs text-muted-foreground tabular-nums">
+          <span aria-hidden>+{rest.length}</span>
+          <span className="sr-only">{rest.length} more</span>
+          <ChevronDown className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden />
+        </span>
+      </button>
+      {open && (
+        // focusable, so the keyboard can scroll it too
+        <ul tabIndex={0} aria-label={`Earlier from ${app.name}`} className="max-h-60 overflow-y-auto pb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset">
+          {rest.map((r, i) => (
+            <li key={`${r.at}:${i}`} className="flex items-center gap-3 py-1.5 pr-5 pl-15 text-sm">
+              <span className="min-w-0 flex-1 break-words">{r.text}</span>
+              <When at={r.at} />
+              <span className="w-10 shrink-0 max-sm:hidden" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function When({ at }: { at: number }) {
+  return (
+    <time dateTime={new Date(at * 1000).toISOString()} className="shrink-0 text-xs text-muted-foreground">
+      {ago(at)}
+    </time>
   )
 }
