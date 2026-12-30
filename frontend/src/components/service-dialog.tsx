@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { ColorField } from "@/components/color-field"
 import { LogoField, type Placeholder } from "@/components/logo-field"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -60,7 +60,7 @@ export function ServiceDialog({ service, color: saved, onClose }: { service: Ser
   const ready = fields.name.trim() && fields.url.trim() && (!kind.key || service?.has_key || fields.key.trim())
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto">
+      <DialogContent>
         <form
           className="contents"
           onSubmit={(e) => {
@@ -72,78 +72,80 @@ export function ServiceDialog({ service, color: saved, onClose }: { service: Ser
             <DialogTitle>{service ? `${service.name} settings` : "Link a service"}</DialogTitle>
             <DialogDescription>{kind.key ? "It’s only read, never changed." : "Its card shows whether it’s online."}</DialogDescription>
           </DialogHeader>
-          {!service && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="service-kind">Service</Label>
-              <Select
-                value={fields.kind}
-                // the name follows, unless it was changed
-                onValueChange={(v) => set({ kind: v as ServiceKind, ...(fields.name === kind.name && { name: KINDS[v as ServiceKind].name }) })}
-              >
-                <SelectTrigger id="service-kind" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(KINDS).map(([value, k]) => (
-                    <SelectItem key={value} value={value}>
-                      {k.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-          <LogoField item={service} picked={logo} onPick={setLogo} placeholder={kind.logo} />
-          <ColorField id={service?.id ?? null} value={service ? (saved ?? null) : color} suggested={kind.logo?.color} onPick={setPicked} />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="service-name">Name</Label>
-              <Input id="service-name" maxLength={40} value={fields.name} onChange={(e) => set({ name: e.target.value })} />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="service-description">Description</Label>
-              <Input id="service-description" maxLength={80} placeholder={kind.description} value={fields.description} onChange={(e) => set({ description: e.target.value })} />
-            </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="service-url">Address its card opens</Label>
-            <Input id="service-url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={kind.url} value={fields.url} onChange={(e) => set({ url: e.target.value })} />
-            <p className="text-sm text-muted-foreground">Use its public address if it has one. A home address only opens at home.</p>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="service-address">Address to read it from, if that’s another one</Label>
-            <Input id="service-address" inputMode="url" autoComplete="off" spellCheck={false} placeholder={kind.address} value={fields.address} onChange={(e) => set({ address: e.target.value })} />
-            <p className="text-sm text-muted-foreground">Its home address keeps working when the internet is down. It’s never shown to visitors from outside.</p>
-          </div>
-          {kind.key && (
-            <>
+          <DialogBody>
+            {!service && (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="service-key">Key</Label>
-                <Input
-                  id="service-key"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder={service?.has_key ? "Leave empty to keep the current one" : ""}
-                  value={fields.key}
-                  onChange={(e) => set({ key: e.target.value })}
-                />
-                <p className="text-sm text-muted-foreground">{kind.key} It’s kept on the server and not shown again.</p>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="service-share">Numbers and notices on the dashboards page</Label>
-                <Select value={fields.share} onValueChange={(v) => set({ share: v as Share })}>
-                  <SelectTrigger id="service-share" className="w-full">
+                <Label htmlFor="service-kind">Service</Label>
+                <Select
+                  value={fields.kind}
+                  // the name follows, unless it was changed
+                  onValueChange={(v) => set({ kind: v as ServiceKind, ...(fields.name === kind.name && { name: KINDS[v as ServiceKind].name }) })}
+                >
+                  <SelectTrigger id="service-kind" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="home">Only at home</SelectItem>
-                    <SelectItem value="everywhere">Everywhere, also through the tunnel</SelectItem>
-                    <SelectItem value="nobody">Hidden</SelectItem>
+                    {Object.entries(KINDS).map(([value, k]) => (
+                      <SelectItem key={value} value={value}>
+                        {k.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-            </>
-          )}
+            )}
+            <LogoField item={service} picked={logo} onPick={setLogo} placeholder={kind.logo} />
+            <ColorField id={service?.id ?? null} value={service ? (saved ?? null) : color} suggested={kind.logo?.color} onPick={setPicked} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="service-name">Name</Label>
+                <Input id="service-name" maxLength={40} value={fields.name} onChange={(e) => set({ name: e.target.value })} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="service-description">Description</Label>
+                <Input id="service-description" maxLength={80} placeholder={kind.description} value={fields.description} onChange={(e) => set({ description: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="service-url">Address its card opens</Label>
+              <Input id="service-url" inputMode="url" autoComplete="off" spellCheck={false} placeholder={kind.url} value={fields.url} onChange={(e) => set({ url: e.target.value })} />
+              <p className="text-sm text-muted-foreground">Use its public address if it has one. A home address only opens at home.</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="service-address">Address to read it from, if that’s another one</Label>
+              <Input id="service-address" inputMode="url" autoComplete="off" spellCheck={false} placeholder={kind.address} value={fields.address} onChange={(e) => set({ address: e.target.value })} />
+              <p className="text-sm text-muted-foreground">Its home address keeps working when the internet is down. It’s never shown to visitors from outside.</p>
+            </div>
+            {kind.key && (
+              <>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="service-key">Key</Label>
+                  <Input
+                    id="service-key"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={service?.has_key ? "Leave empty to keep the current one" : ""}
+                    value={fields.key}
+                    onChange={(e) => set({ key: e.target.value })}
+                  />
+                  <p className="text-sm text-muted-foreground">{kind.key} It’s kept on the server and not shown again.</p>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="service-share">Numbers and notices on the dashboards page</Label>
+                  <Select value={fields.share} onValueChange={(v) => set({ share: v as Share })}>
+                    <SelectTrigger id="service-share" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="home">Only at home</SelectItem>
+                      <SelectItem value="everywhere">Everywhere, also through the tunnel</SelectItem>
+                      <SelectItem value="nobody">Hidden</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            )}
+          </DialogBody>
           <DialogFooter>
             {service && (
               <Button type="button" variant="destructive" className="sm:mr-auto" disabled={remove.isPending} onClick={() => (sure ? remove.mutate(service.id) : setSure(true))}>

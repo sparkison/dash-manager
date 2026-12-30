@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { DatePicker } from "@/components/date-picker"
 import { TimePicker } from "@/components/time-picker"
 import { Button } from "@/components/ui/button"
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -97,74 +97,76 @@ export function EventForm({ event, day, calendars, onDone }: { event: AddedEvent
           {event && event.repeat !== "never" ? "Changes every time it repeats." : "Only for this calendar. It isn’t added to Google or anywhere else."}
         </DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="event-title">Title</Label>
-        <Input id="event-title" autoFocus={!event} maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
-      </div>
-      <Label className="font-normal">
-        <Switch checked={allDay} onCheckedChange={setAllDay} /> All day
-      </Label>
-      {when("Starts", start, changeStart)}
-      {when("Ends", end, setEnd, start)}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <DialogBody>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="event-repeat">Repeats</Label>
-          <Select value={repeat} onValueChange={(v) => setRepeat(v as Repeat)}>
-            <SelectTrigger id="event-repeat" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(REPEATS).map(([value, text]) => (
-                <SelectItem key={value} value={value}>
-                  {text}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label htmlFor="event-title">Title</Label>
+          <Input id="event-title" autoFocus={!event} maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
-        {repeat !== "never" && (
+        <Label className="font-normal">
+          <Switch checked={allDay} onCheckedChange={setAllDay} /> All day
+        </Label>
+        {when("Starts", start, changeStart)}
+        {when("Ends", end, setEnd, start)}
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="event-until">Until (optional)</Label>
-            <DatePicker id="event-until" value={until} min={start.slice(0, 10)} clearable placeholder="Forever" onChange={setUntil} />
+            <Label htmlFor="event-repeat">Repeats</Label>
+            <Select value={repeat} onValueChange={(v) => setRepeat(v as Repeat)}>
+              <SelectTrigger id="event-repeat" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(REPEATS).map(([value, text]) => (
+                  <SelectItem key={value} value={value}>
+                    {text}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {repeat !== "never" && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="event-until">Until (optional)</Label>
+              <DatePicker id="event-until" value={until} min={start.slice(0, 10)} clearable placeholder="Forever" onChange={setUntil} />
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="event-place">Where (optional)</Label>
+          <Input id="event-place" maxLength={300} value={place} onChange={(e) => setPlace(e.target.value)} />
+        </div>
+        {calendars.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <span id="event-whose" className="text-sm font-medium">
+              Whose
+            </span>
+            <div role="group" aria-labelledby="event-whose" className="flex flex-wrap gap-1.5">
+              {calendars.map((c) => {
+                const on = whose.includes(c.id)
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setWhose(on ? whose.filter((id) => id !== c.id) : [...whose, c.id])}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      on ? "border-foreground/40 bg-accent font-medium" : "text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    <span className={cn("size-2 rounded-full", COLORS[c.color].dot)} /> {c.name}
+                  </button>
+                )
+              })}
+            </div>
+            {!whose.length && <p className="text-xs text-muted-foreground">With nobody chosen, it’s for the whole household.</p>}
           </div>
         )}
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="event-place">Where (optional)</Label>
-        <Input id="event-place" maxLength={300} value={place} onChange={(e) => setPlace(e.target.value)} />
-      </div>
-      {calendars.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <span id="event-whose" className="text-sm font-medium">
-            Whose
-          </span>
-          <div role="group" aria-labelledby="event-whose" className="flex flex-wrap gap-1.5">
-            {calendars.map((c) => {
-              const on = whose.includes(c.id)
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setWhose(on ? whose.filter((id) => id !== c.id) : [...whose, c.id])}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                    on ? "border-foreground/40 bg-accent font-medium" : "text-muted-foreground hover:bg-muted",
-                  )}
-                >
-                  <span className={cn("size-2 rounded-full", COLORS[c.color].dot)} /> {c.name}
-                </button>
-              )
-            })}
-          </div>
-          {!whose.length && <p className="text-xs text-muted-foreground">With nobody chosen, it’s for the whole household.</p>}
-        </div>
-      )}
-      {problem && (
-        <p role="alert" className="text-sm text-destructive">
-          {problem}
-        </p>
-      )}
+        {problem && (
+          <p role="alert" className="text-sm text-destructive">
+            {problem}
+          </p>
+        )}
+      </DialogBody>
       <DialogFooter>
         {event && (
           <Button type="button" variant="destructive" className="sm:mr-auto" disabled={remove.isPending} onClick={() => (sure ? remove.mutate(event.id) : setSure(true))}>

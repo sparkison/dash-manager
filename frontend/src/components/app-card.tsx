@@ -87,7 +87,7 @@ function LogDialog({ app, onClose }: { app: ManagedApp; onClose: () => void }) {
           <DialogTitle>{app.name} log</DialogTitle>
           <DialogDescription>The latest lines, since dash-manager started.</DialogDescription>
         </DialogHeader>
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap">
+        <pre className="max-h-[60vh] min-h-0 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap">
           {data?.lines.join("\n") || "Nothing yet."}
         </pre>
       </DialogContent>

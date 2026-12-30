@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { EventForm } from "@/components/event-form"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -123,7 +123,7 @@ export function CalendarsCard({ manager }: { manager: Manager }) {
         )}
       </CardContent>
       <Dialog open={!!event && (!event.id || !!eventToEdit)} onOpenChange={(open) => !open && closeEvent(false)}>
-        <DialogContent className="max-h-[92svh] overflow-y-auto">
+        <DialogContent>
           {event && (!event.id || eventToEdit) && (
             <EventForm key={event.id ?? "new"} event={eventToEdit ?? null} day={event.day} calendars={calendars} onDone={() => closeEvent(true)} />
           )}
@@ -161,37 +161,39 @@ function CalendarForm({ calendar, free, onClose }: { calendar: CalendarDetails |
         <DialogTitle>{calendar ? `Edit ${calendar.name}` : "Link a calendar"}</DialogTitle>
         <DialogDescription>Events are only read, never changed.</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="calendar-name">Name</Label>
-        <Input id="calendar-name" placeholder="Whose it is, or Family" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <div role="group" aria-label="Color" className="flex flex-wrap gap-2">
-        {COLOR_NAMES.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label={c}
-            aria-pressed={color === c}
-            onClick={() => setColor(c)}
-            className={cn("size-7 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50", COLORS[c].dot, color === c && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
+      <DialogBody>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="calendar-name">Name</Label>
+          <Input id="calendar-name" placeholder="Whose it is, or Family" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div role="group" aria-label="Color" className="flex flex-wrap gap-2">
+          {COLOR_NAMES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-label={c}
+              aria-pressed={color === c}
+              onClick={() => setColor(c)}
+              className={cn("size-7 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50", COLORS[c].dot, color === c && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
+            />
+          ))}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="calendar-url">Secret calendar link</Label>
+          <Input
+            id="calendar-url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={calendar ? "Leave empty to keep the current one" : "https://calendar.google.com/calendar/ical/…/basic.ics"}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
           />
-        ))}
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="calendar-url">Secret calendar link</Label>
-        <Input
-          id="calendar-url"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={calendar ? "Leave empty to keep the current one" : "https://calendar.google.com/calendar/ical/…/basic.ics"}
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <p className="text-sm text-muted-foreground">
-          In Google Calendar on a computer: Settings, the calendar’s name on the left under “Settings for my calendars”, “Integrate calendar”, then “Secret address in iCal format”. iCloud and Outlook links work too.
-          Anyone with this link can read the calendar, so it’s kept on the server and not shown again.
-        </p>
-      </div>
+          <p className="text-sm text-muted-foreground">
+            In Google Calendar on a computer: Settings, the calendar’s name on the left under “Settings for my calendars”, “Integrate calendar”, then “Secret address in iCal format”. iCloud and Outlook links work too.
+            Anyone with this link can read the calendar, so it’s kept on the server and not shown again.
+          </p>
+        </div>
+      </DialogBody>
       <DialogFooter>
         {calendar && (
           <Button type="button" variant="destructive" className="sm:mr-auto" disabled={remove.isPending} onClick={() => (sure ? remove.mutate(calendar.id) : setSure(true))}>
